@@ -48,3 +48,15 @@ enum TestImages {
         return data as Data
     }
 }
+
+struct TattooImageEncoderTests {
+    @Test func pngRoundTripKeepsSize() throws {
+        let image = try TattooImageDecoder.decode(try TestImages.png(width: 40, height: 20))
+
+        let png = try #require(TattooImageEncoder.png(image))
+
+        let decoded = try TattooImageDecoder.decode(png)
+        #expect(decoded.width == 40)
+        #expect(decoded.height == 20)
+    }
+}

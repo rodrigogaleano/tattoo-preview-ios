@@ -9,10 +9,12 @@ import SwiftUI
 
 @main
 struct TattooPreviewApp: App {
+    private let dependencies = AppDependencies.live
+
     var body: some Scene {
         WindowGroup {
-            EditorView(viewModel: EditorViewModel())
-                .environment(\.appDependencies, .live)
+            EditorView(viewModel: EditorViewModel(store: dependencies.editorStore))
+                .environment(\.appDependencies, dependencies)
         }
     }
 }

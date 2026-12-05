@@ -1,7 +1,12 @@
 import Foundation
 
 struct AppDependencies {
-    static let live = AppDependencies()
+    let editorStore: any EditorStore
 
-    static let preview = AppDependencies()
+    static let live = AppDependencies(editorStore: FileEditorStore.applicationSupport())
+
+    /// Previews salvam numa pasta temporária, longe do estado real do app.
+    static let preview = AppDependencies(
+        editorStore: FileEditorStore(directory: .temporaryDirectory.appending(path: "EditorPreview"))
+    )
 }

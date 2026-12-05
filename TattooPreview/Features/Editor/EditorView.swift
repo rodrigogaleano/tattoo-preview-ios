@@ -19,6 +19,7 @@ struct EditorView: View {
 
     private typealias Ray = (origin: SIMD3<Float>, direction: SIMD3<Float>)
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: EditorViewModel
     @State private var sceneController = AvatarSceneController()
     @State private var rayRequest: RayRequest?
@@ -87,7 +88,7 @@ struct EditorView: View {
                 }
             }
         }
-        .sheet(isPresented: $viewModel.isAdjustingAvatar) {
+        .sheet(isPresented: $viewModel.isAdjustingAvatar, onDismiss: viewModel.saveState) {
             AvatarAdjustmentsView(avatar: $viewModel.avatar)
                 .presentationDetents([.medium])
                 .presentationBackgroundInteraction(.enabled)
@@ -105,6 +106,7 @@ struct EditorView: View {
             do {
                 try await sceneController.loadAvatar()
                 sceneController.apply(viewModel.avatar)
+                applyTattoo()
                 viewModel.avatarDidLoad()
             } catch {
                 viewModel.avatarDidFail()
@@ -112,6 +114,10 @@ struct EditorView: View {
         }
         .onChange(of: viewModel.avatar) { _, avatar in
             sceneController.apply(avatar)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // O app pode ser encerrado em background sem aviso: salvar antes.
+            if phase == .background { viewModel.saveState() }
         }
         .onChange(of: viewModel.artwork) { applyTattoo() }
         .onChange(of: viewModel.placement) { applyTattoo() }
@@ -230,5 +236,5 @@ struct EditorView: View {
 }
 
 #Preview {
-    EditorView(viewModel: EditorViewModel())
+    EditorView(viewModel: EditorViewModel(store: AppDependencies.preview.editorStore))
 }
