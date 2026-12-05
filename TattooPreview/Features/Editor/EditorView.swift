@@ -7,11 +7,12 @@ struct EditorView: View {
     /// do `RealityView`, então o gesto guarda o pedido e o `update` resolve.
     private enum RayRequest: Equatable {
         case tap(CGPoint)
+        case doubleTap(CGPoint)
         case drag(start: CGPoint, location: CGPoint, ended: Bool)
 
         var points: (primary: CGPoint, start: CGPoint?) {
             switch self {
-            case .tap(let point): (point, nil)
+            case .tap(let point), .doubleTap(let point): (point, nil)
             case .drag(let start, let location, _): (location, start)
             }
         }
@@ -57,7 +58,7 @@ struct EditorView: View {
                 handle(request, ray: ray, startRay: startRay)
             }
         }
-        .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { rayRequest = .tap($0.location) })
+        .gesture(tapGesture)
         .simultaneousGesture(dragGesture)
         .simultaneousGesture(transformGesture, isEnabled: viewModel.isEditingTattoo)
         .simultaneousGesture(zoomGesture, isEnabled: !viewModel.isEditingTattoo)
@@ -125,9 +126,6 @@ struct EditorView: View {
             } catch {
                 viewModel.avatarDidFail()
             }
-        }
-        .onChange(of: cameraOrbit) { _, orbit in
-            sceneController.apply(orbit)
         }
         .onChange(of: viewModel.avatar) { _, avatar in
             sceneController.apply(avatar)
@@ -213,6 +211,13 @@ struct EditorView: View {
 extension EditorView {
     /// Sem tatuagem selecionada, todo arraste gira o corpo e não precisa de raycast. Com uma
     /// selecionada, o primeiro evento vai para a cena decidir pelo ponto inicial.
+    /// O toque simples espera o duplo falhar, senão o primeiro toque do duplo selecionaria uma tatuagem.
+    private var tapGesture: some Gesture {
+        SpatialTapGesture(count: 2, coordinateSpace: .local)
+            .onEnded { rayRequest = .doubleTap($0.location) }
+            .exclusively(before: SpatialTapGesture(coordinateSpace: .local).onEnded { rayRequest = .tap($0.location) })
+    }
+
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
             .onChanged { value in
@@ -237,7 +242,7 @@ extension EditorView {
             .onChanged { value in
                 let base = orbitBase ?? cameraOrbit
                 orbitBase = base
-                cameraOrbit = base.zoomed(by: Float(value.magnification))
+                setCameraOrbit(base.zoomed(by: Float(value.magnification)))
             }
             .onEnded { _ in orbitBase = nil }
     }
@@ -263,6 +268,10 @@ extension EditorView {
             } else {
                 viewModel.tapOutsideBody()
             }
+        case .doubleTap:
+            // Duplo toque no corpo aproxima daquele ponto; fora dele, volta ao corpo inteiro.
+            let orbit = hit.map { cameraOrbit.focused(on: $0.position) } ?? cameraOrbit.unfocused()
+            setCameraOrbit(orbit, animated: true)
         case .drag(let start, let location, let ended):
             // O raycast do ponto inicial só é preciso uma vez por arraste.
             let startUV = viewModel.isDraggingTattoo ? nil : hitTest(startRay)?.uv
@@ -287,7 +296,12 @@ extension EditorView {
     private func orbit(by translation: CGSize) {
         let base = orbitBase ?? cameraOrbit
         orbitBase = base
-        cameraOrbit = base.dragged(by: [Float(translation.width), Float(translation.height)])
+        setCameraOrbit(base.dragged(by: [Float(translation.width), Float(translation.height)]))
+    }
+
+    private func setCameraOrbit(_ orbit: CameraOrbit, animated: Bool = false) {
+        cameraOrbit = orbit
+        sceneController.apply(orbit, animated: animated)
     }
 
     private func endDrag() {

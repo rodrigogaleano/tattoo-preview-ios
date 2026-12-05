@@ -52,8 +52,15 @@ final class AvatarSceneController {
         if old.skinTone != newConfiguration.skinTone { applyMaterial() }
     }
 
-    func apply(_ orbit: CameraOrbit) {
-        camera.look(at: .zero, from: orbit.position, relativeTo: root)
+    /// Animado só em saltos (foco); durante um gesto a câmera segue o dedo sem atraso.
+    func apply(_ orbit: CameraOrbit, animated: Bool = false) {
+        camera.stopAllAnimations()
+        let start = camera.transform
+        camera.look(at: orbit.target, from: orbit.position, relativeTo: root)
+        guard animated else { return }
+        let destination = camera.transform
+        camera.transform = start
+        camera.move(to: destination, relativeTo: root, duration: 0.35, timingFunction: .easeInOut)
     }
 
     func hitTest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> MeshHit? {
