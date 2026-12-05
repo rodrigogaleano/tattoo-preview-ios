@@ -3,9 +3,25 @@ import RealityKit
 import SwiftUI
 
 struct EditorView: View {
+    /// Ponto da tela que precisa virar um raio na cena. `ray(through:)` só existe no content
+    /// do `RealityView`, então o gesto guarda o pedido e o `update` resolve.
+    private enum RayRequest: Equatable {
+        case tap(CGPoint)
+        case drag(start: CGPoint, location: CGPoint, ended: Bool)
+
+        var points: (primary: CGPoint, start: CGPoint?) {
+            switch self {
+            case .tap(let point): (point, nil)
+            case .drag(let start, let location, _): (location, start)
+            }
+        }
+    }
+
+    private typealias Ray = (origin: SIMD3<Float>, direction: SIMD3<Float>)
+
     @State private var viewModel: EditorViewModel
     @State private var sceneController = AvatarSceneController()
-    @State private var pendingTap: CGPoint?
+    @State private var rayRequest: RayRequest?
     @State private var photoSelection: PhotosPickerItem?
     @State private var isPickingPhoto = false
     @State private var isImportingFile = false
@@ -19,21 +35,23 @@ struct EditorView: View {
             content.camera = .virtual
             content.add(sceneController.root)
         } update: { content in
-            // `ray(through:)` só existe no content, então o toque é resolvido aqui.
-            guard let point = pendingTap else { return }
-            let ray = content.ray(through: point, in: .local, to: .scene)
+            guard let request = rayRequest else { return }
+            let points = request.points
+            let ray = content.ray(through: points.primary, in: .local, to: .scene)
+            let startRay = points.start.flatMap { content.ray(through: $0, in: .local, to: .scene) }
             Task { @MainActor in
-                pendingTap = nil
-                if let ray {
-                    handleTap(origin: ray.origin, direction: ray.direction)
-                }
+                // Um pedido novo pode ter chegado enquanto este esperava: não apagar aquele.
+                if rayRequest == request { rayRequest = nil }
+                handle(request, ray: ray, startRay: startRay)
             }
         }
-        .realityViewCameraControls(.orbit)
+        .realityViewCameraControls(viewModel.isEditingTattoo ? .none : .orbit)
         .gesture(
-            SpatialTapGesture(coordinateSpace: .local).onEnded { pendingTap = $0.location },
-            isEnabled: viewModel.artwork != nil
+            SpatialTapGesture(coordinateSpace: .local).onEnded { rayRequest = .tap($0.location) },
+            isEnabled: viewModel.canPlaceByTap
         )
+        .simultaneousGesture(dragGesture, isEnabled: viewModel.isEditingTattoo)
+        .simultaneousGesture(transformGesture, isEnabled: viewModel.isEditingTattoo)
         .background(Color(.systemBackground))
         .overlay {
             switch viewModel.avatarState {
@@ -46,9 +64,10 @@ struct EditorView: View {
             }
         }
         .overlay(alignment: .top) {
-            if viewModel.isAwaitingPlacement {
-                Text("Toque no corpo para posicionar a tatuagem")
+            if let hint {
+                Text(hint)
                     .font(.callout)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(.regularMaterial, in: .capsule)
@@ -57,7 +76,15 @@ struct EditorView: View {
         }
         .overlay(alignment: .bottom) {
             if viewModel.avatarState == .loaded {
-                toolbar
+                if viewModel.isEditingTattoo {
+                    TattooEditingPanel(
+                        opacity: $viewModel.tattooOpacity,
+                        onOpacityEditingChanged: viewModel.opacityEditingChanged,
+                        onDone: viewModel.endEditing
+                    )
+                } else {
+                    toolbar
+                }
             }
         }
         .sheet(isPresented: $viewModel.isAdjustingAvatar) {
@@ -88,6 +115,7 @@ struct EditorView: View {
         }
         .onChange(of: viewModel.artwork) { applyTattoo() }
         .onChange(of: viewModel.placement) { applyTattoo() }
+        .onChange(of: viewModel.isInteracting) { applyTattoo() }
         .onChange(of: photoSelection) { _, item in
             guard let item else { return }
             photoSelection = nil
@@ -99,6 +127,16 @@ struct EditorView: View {
                     return data
                 }
             }
+        }
+    }
+
+    private var hint: String? {
+        if viewModel.isAwaitingPlacement {
+            "Toque no corpo para posicionar a tatuagem"
+        } else if viewModel.isEditingTattoo {
+            "Arraste para mover, use dois dedos para girar e redimensionar"
+        } else {
+            nil
         }
     }
 
@@ -114,6 +152,10 @@ struct EditorView: View {
                 Label("Tatuagem", systemImage: "square.and.arrow.down")
             }
             .accessibilityLabel(viewModel.artwork == nil ? "Importar tatuagem" : "Trocar tatuagem")
+            if viewModel.placement != nil {
+                Button("Editar tatuagem", systemImage: "hand.draw", action: viewModel.beginEditing)
+                    .labelStyle(.iconOnly)
+            }
             Button("Remover tatuagem", systemImage: "trash", action: viewModel.removeTattoo)
                 .labelStyle(.iconOnly)
                 .disabled(viewModel.artwork == nil)
@@ -122,14 +164,51 @@ struct EditorView: View {
         .padding()
     }
 
-    private func handleTap(origin: SIMD3<Float>, direction: SIMD3<Float>) {
-        guard let hit = sceneController.hitTest(origin: origin, direction: direction) else { return }
-        viewModel.placeTattoo(at: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .local)
+            .onChanged { rayRequest = .drag(start: $0.startLocation, location: $0.location, ended: false) }
+            .onEnded { rayRequest = .drag(start: $0.startLocation, location: $0.location, ended: true) }
+    }
+
+    private var transformGesture: some Gesture {
+        MagnifyGesture()
+            .simultaneously(with: RotateGesture())
+            .onChanged { value in
+                viewModel.transformTattoo(
+                    magnification: Float(value.first?.magnification ?? 1),
+                    rotation: Float(value.second?.rotation.radians ?? 0)
+                )
+            }
+            .onEnded { _ in viewModel.endTransform() }
+    }
+
+    private func handle(_ request: RayRequest, ray: Ray?, startRay: Ray?) {
+        let hit = hitTest(ray)
+        switch request {
+        case .tap:
+            guard let hit else { return }
+            viewModel.placeTattoo(at: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+        case .drag(_, _, let ended):
+            if let hit {
+                // O raycast do ponto inicial só é preciso uma vez por arraste.
+                let start = viewModel.isDraggingTattoo ? nil : hitTest(startRay)?.uv
+                viewModel.dragTattoo(from: start, to: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+            }
+            if ended { viewModel.endDrag() }
+        }
+    }
+
+    private func hitTest(_ ray: Ray?) -> MeshHit? {
+        ray.flatMap { sceneController.hitTest(origin: $0.origin, direction: $0.direction) }
     }
 
     private func applyTattoo() {
         do {
-            try sceneController.applyTattoo(viewModel.artwork?.image, placement: viewModel.placement)
+            try sceneController.applyTattoo(
+                viewModel.artwork?.image,
+                placement: viewModel.placement,
+                quality: viewModel.isInteracting ? .preview : .full
+            )
         } catch {
             viewModel.removeTattoo()
             viewModel.isShowingImportError = true

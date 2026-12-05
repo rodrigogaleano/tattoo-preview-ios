@@ -14,13 +14,36 @@ final class EditorViewModel {
     private(set) var avatarState: AvatarLoadState = .loading
     private(set) var artwork: TattooArtwork?
     private(set) var placement: TattooPlacement?
+    /// No modo de edição a câmera fica parada e os gestos agem sobre a tatuagem.
+    private(set) var isEditingTattoo = false
     var avatar = AvatarConfiguration()
     var isAdjustingAvatar = false
     var isShowingImportError = false
 
+    /// Distância em UV entre o centro da tatuagem e o dedo, para ela não pular para baixo do dedo.
+    private var dragOffset: SIMD2<Float>?
+    /// Posição no início da pinça/rotação; o gesto informa valores acumulados desde ali.
+    private var transformBase: TattooPlacement?
+    private var isAdjustingOpacity = false
+
     /// Com a arte importada, falta o usuário tocar no corpo para posicioná-la.
     var isAwaitingPlacement: Bool {
         artwork != nil && placement == nil
+    }
+
+    /// Fora do modo de edição o toque fica livre, para não mover a tatuagem sem querer.
+    var canPlaceByTap: Bool {
+        isAwaitingPlacement || isEditingTattoo
+    }
+
+    /// Gesto em andamento: a cena pode usar uma textura mais leve até o fim.
+    var isInteracting: Bool {
+        dragOffset != nil || transformBase != nil || isAdjustingOpacity
+    }
+
+    var tattooOpacity: Float {
+        get { placement?.opacity ?? Self.defaultTattooOpacity }
+        set { placement?.opacity = newValue.clamped(to: TattooPlacement.opacityRange) }
     }
 
     func avatarDidLoad() {
@@ -41,19 +64,80 @@ final class EditorViewModel {
         }
     }
 
-    /// Largura padrão em metros convertida pela densidade de UV no ponto tocado.
+    /// Posiciona (ou reposiciona) no ponto tocado e entra no modo de edição.
     func placeTattoo(at uv: SIMD2<Float>, uvUnitsPerMeter: Float) {
-        guard artwork != nil else { return }
+        guard canPlaceByTap else { return }
         placement = TattooPlacement(
             uv: uv,
-            size: Self.defaultTattooWidth * uvUnitsPerMeter,
+            uvUnitsPerMeter: uvUnitsPerMeter,
+            width: placement?.width ?? Self.defaultTattooWidth,
             rotation: placement?.rotation ?? 0,
             opacity: placement?.opacity ?? Self.defaultTattooOpacity
         )
+        isEditingTattoo = true
+    }
+
+    func beginEditing() {
+        guard placement != nil else { return }
+        isEditingTattoo = true
+    }
+
+    func endEditing() {
+        isEditingTattoo = false
+        dragOffset = nil
+        transformBase = nil
+        isAdjustingOpacity = false
+    }
+
+    /// Arraste já iniciado: o ponto inicial não precisa mais ser resolvido.
+    var isDraggingTattoo: Bool {
+        dragOffset != nil
+    }
+
+    /// `start` é onde o dedo encostou. O offset sai dali, e não da primeira amostra processada,
+    /// que pode chegar atrasada e faria a tatuagem andar menos que o dedo.
+    func dragTattoo(from start: SIMD2<Float>?, to uv: SIMD2<Float>, uvUnitsPerMeter: Float) {
+        guard isEditingTattoo, transformBase == nil, var placement else { return }
+        guard let offset = dragOffset ?? start.map({ placement.uv - $0 }) else { return }
+        dragOffset = offset
+        placement.uv = uv + offset
+        placement.uvUnitsPerMeter = uvUnitsPerMeter
+        self.placement = placement
+    }
+
+    func endDrag() {
+        dragOffset = nil
+    }
+
+    /// `magnification` e `rotation` são acumulados desde o início do gesto.
+    /// A rotação da tela (horária) vira anti-horária no UV, por isso o sinal invertido.
+    func transformTattoo(magnification: Float, rotation: Float) {
+        guard isEditingTattoo, let base = transformBase ?? placement else { return }
+        transformBase = base
+        dragOffset = nil
+        var placement = base
+        placement.width = (base.width * magnification).clamped(to: TattooPlacement.widthRange)
+        placement.rotation = base.rotation - rotation
+        self.placement = placement
+    }
+
+    func endTransform() {
+        transformBase = nil
+    }
+
+    func opacityEditingChanged(_ isEditing: Bool) {
+        isAdjustingOpacity = isEditing
     }
 
     func removeTattoo() {
+        endEditing()
         artwork = nil
         placement = nil
+    }
+}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
     }
 }
