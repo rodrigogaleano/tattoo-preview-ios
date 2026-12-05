@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 nonisolated enum AvatarLoadState: Equatable {
     case loading
@@ -10,6 +11,7 @@ nonisolated enum AvatarLoadState: Equatable {
 final class EditorViewModel {
     static let defaultTattooWidth: Float = 0.08
     static let defaultTattooOpacity: Float = 0.9
+    private static let logger = Logger(subsystem: "com.rodrigogaleano.TattooPreview", category: "Editor")
 
     private(set) var avatarState: AvatarLoadState = .loading
     private(set) var artwork: TattooArtwork?
@@ -25,6 +27,13 @@ final class EditorViewModel {
     /// Posição no início da pinça/rotação; o gesto informa valores acumulados desde ali.
     private var transformBase: TattooPlacement?
     private var isAdjustingOpacity = false
+    private let store: any EditorStore
+
+    /// Já começa no último estado salvo, antes da view aparecer.
+    init(store: any EditorStore) {
+        self.store = store
+        restore()
+    }
 
     /// Com a arte importada, falta o usuário tocar no corpo para posicioná-la.
     var isAwaitingPlacement: Bool {
@@ -46,6 +55,15 @@ final class EditorViewModel {
         set { placement?.opacity = newValue.clamped(to: TattooPlacement.opacityRange) }
     }
 
+    /// Falha ao salvar não interrompe o uso: na pior hipótese o app reabre como antes.
+    func saveState() {
+        do {
+            try store.saveState(EditorState(avatar: avatar, placement: placement))
+        } catch {
+            Self.logger.error("Falha ao salvar o estado: \(error)")
+        }
+    }
+
     func avatarDidLoad() {
         avatarState = .loaded
     }
@@ -59,6 +77,8 @@ final class EditorViewModel {
         do {
             let image = try TattooImageDecoder.decode(try await loadData())
             artwork = TattooArtwork(image: image)
+            saveArtwork()
+            saveState()
         } catch {
             isShowingImportError = true
         }
@@ -87,6 +107,7 @@ final class EditorViewModel {
         dragOffset = nil
         transformBase = nil
         isAdjustingOpacity = false
+        saveState()
     }
 
     /// Arraste já iniciado: o ponto inicial não precisa mais ser resolvido.
@@ -130,9 +151,31 @@ final class EditorViewModel {
     }
 
     func removeTattoo() {
-        endEditing()
         artwork = nil
         placement = nil
+        endEditing()
+        saveArtwork()
+    }
+
+    /// Sem arte salva, a posição não serve para nada e é descartada.
+    private func restore() {
+        let stored = store.load()
+        if let state = stored.state {
+            avatar = state.avatar
+        }
+        artwork = stored.artworkPNG
+            .flatMap { try? TattooImageDecoder.decode($0) }
+            .map(TattooArtwork.init)
+        placement = artwork == nil ? nil : stored.state?.placement
+    }
+
+    /// Salva a arte já reduzida, não o arquivo original importado.
+    private func saveArtwork() {
+        do {
+            try store.saveArtwork(artwork.flatMap { TattooImageEncoder.png($0.image) })
+        } catch {
+            Self.logger.error("Falha ao salvar a arte: \(error)")
+        }
     }
 }
 

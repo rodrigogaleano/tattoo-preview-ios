@@ -8,7 +8,7 @@ struct EditorViewModelTests {
     private struct LoadFailure: Error {}
 
     private func importedViewModel() async throws -> EditorViewModel {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorViewModel(store: InMemoryEditorStore())
         let data = try TestImages.png(width: 8, height: 8)
         await viewModel.importTattoo { data }
         return viewModel
@@ -21,7 +21,7 @@ struct EditorViewModelTests {
     }
 
     @Test func startsLoading() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorViewModel(store: InMemoryEditorStore())
 
         #expect(viewModel.avatarState == .loading)
         #expect(viewModel.avatar == AvatarConfiguration())
@@ -31,7 +31,7 @@ struct EditorViewModelTests {
     }
 
     @Test func avatarDidLoadMarksLoaded() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorViewModel(store: InMemoryEditorStore())
 
         viewModel.avatarDidLoad()
 
@@ -39,7 +39,7 @@ struct EditorViewModelTests {
     }
 
     @Test func avatarDidFailMarksFailed() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorViewModel(store: InMemoryEditorStore())
 
         viewModel.avatarDidFail()
 
@@ -65,7 +65,7 @@ struct EditorViewModelTests {
     }
 
     @Test func unreadableDataShowsError() async {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorViewModel(store: InMemoryEditorStore())
 
         await viewModel.importTattoo { Data("not an image".utf8) }
 
@@ -74,7 +74,7 @@ struct EditorViewModelTests {
     }
 
     @Test func tapWithoutArtworkDoesNotPlace() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorViewModel(store: InMemoryEditorStore())
 
         viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
 
