@@ -1,21 +1,26 @@
 import Foundation
 
-/// Estado salvo do editor, exceto a arte, que vai num PNG à parte.
+/// Estado salvo do editor. As artes vão em PNGs à parte, um por tatuagem.
 nonisolated struct EditorState: Equatable, Codable {
     var avatar: AvatarConfiguration
-    var placement: TattooPlacement?
+    var tattoos: [SavedTattoo] = []
 }
 
-/// O que estava salvo. Arquivo ausente ou corrompido vira `nil`: o editor abre vazio.
+nonisolated struct SavedTattoo: Equatable, Codable {
+    let id: UUID
+    var placement: TattooPlacement
+}
+
+/// O que estava salvo. Arquivo ausente ou corrompido some do resultado: o editor abre sem ele.
 nonisolated struct StoredEditor: Equatable {
     var state: EditorState?
-    var artworkPNG: Data?
+    var artworks: [UUID: Data] = [:]
 }
 
-/// Estado e arte são salvos separados: o estado muda a cada edição, a arte só ao importar.
+/// Estado e artes são salvos separados: o estado muda a cada edição, cada arte só ao ser adicionada.
 protocol EditorStore {
     func load() -> StoredEditor
     func saveState(_ state: EditorState) throws
-    /// `nil` apaga a arte salva.
-    func saveArtwork(_ png: Data?) throws
+    func saveArtwork(_ png: Data, id: UUID) throws
+    func deleteArtwork(id: UUID) throws
 }

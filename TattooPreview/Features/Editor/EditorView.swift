@@ -47,10 +47,7 @@ struct EditorView: View {
             }
         }
         .realityViewCameraControls(viewModel.isEditingTattoo ? .none : .orbit)
-        .gesture(
-            SpatialTapGesture(coordinateSpace: .local).onEnded { rayRequest = .tap($0.location) },
-            isEnabled: viewModel.canPlaceByTap
-        )
+        .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { rayRequest = .tap($0.location) })
         .simultaneousGesture(dragGesture, isEnabled: viewModel.isEditingTattoo)
         .simultaneousGesture(transformGesture, isEnabled: viewModel.isEditingTattoo)
         .background(Color(.systemBackground))
@@ -81,8 +78,13 @@ struct EditorView: View {
                     TattooEditingPanel(
                         opacity: $viewModel.tattooOpacity,
                         onOpacityEditingChanged: viewModel.opacityEditingChanged,
+                        onRemove: viewModel.removeSelectedTattoo,
                         onDone: viewModel.endEditing
                     )
+                } else if viewModel.isAwaitingPlacement {
+                    Button("Cancelar", role: .cancel, action: viewModel.cancelPendingTattoo)
+                        .buttonStyle(.bordered)
+                        .padding()
                 } else {
                     toolbar
                 }
@@ -106,7 +108,7 @@ struct EditorView: View {
             do {
                 try await sceneController.loadAvatar()
                 sceneController.apply(viewModel.avatar)
-                applyTattoo()
+                applyTattoos()
                 viewModel.avatarDidLoad()
             } catch {
                 viewModel.avatarDidFail()
@@ -119,9 +121,9 @@ struct EditorView: View {
             // O app pode ser encerrado em background sem aviso: salvar antes.
             if phase == .background { viewModel.saveState() }
         }
-        .onChange(of: viewModel.artwork) { applyTattoo() }
-        .onChange(of: viewModel.placement) { applyTattoo() }
-        .onChange(of: viewModel.isInteracting) { applyTattoo() }
+        .onChange(of: viewModel.tattoos) { applyTattoos() }
+        .onChange(of: viewModel.selectedTattooID) { applyTattoos() }
+        .onChange(of: viewModel.isInteracting) { applyTattoos() }
         .onChange(of: photoSelection) { _, item in
             guard let item else { return }
             photoSelection = nil
@@ -155,16 +157,9 @@ struct EditorView: View {
                 Button("Fotos", systemImage: "photo.on.rectangle") { isPickingPhoto = true }
                 Button("Arquivos", systemImage: "folder") { isImportingFile = true }
             } label: {
-                Label("Tatuagem", systemImage: "square.and.arrow.down")
+                Label("Tatuagem", systemImage: "plus")
             }
-            .accessibilityLabel(viewModel.artwork == nil ? "Importar tatuagem" : "Trocar tatuagem")
-            if viewModel.placement != nil {
-                Button("Editar tatuagem", systemImage: "hand.draw", action: viewModel.beginEditing)
-                    .labelStyle(.iconOnly)
-            }
-            Button("Remover tatuagem", systemImage: "trash", action: viewModel.removeTattoo)
-                .labelStyle(.iconOnly)
-                .disabled(viewModel.artwork == nil)
+            .accessibilityLabel("Adicionar tatuagem")
         }
         .buttonStyle(.bordered)
         .padding()
@@ -192,8 +187,11 @@ struct EditorView: View {
         let hit = hitTest(ray)
         switch request {
         case .tap:
-            guard let hit else { return }
-            viewModel.placeTattoo(at: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+            if let hit {
+                viewModel.tapBody(at: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+            } else {
+                viewModel.tapOutsideBody()
+            }
         case .drag(_, _, let ended):
             if let hit {
                 // O raycast do ponto inicial só é preciso uma vez por arraste.
@@ -208,17 +206,13 @@ struct EditorView: View {
         ray.flatMap { sceneController.hitTest(origin: $0.origin, direction: $0.direction) }
     }
 
-    private func applyTattoo() {
-        do {
-            try sceneController.applyTattoo(
-                viewModel.artwork?.image,
-                placement: viewModel.placement,
-                quality: viewModel.isInteracting ? .preview : .full
-            )
-        } catch {
-            viewModel.removeTattoo()
-            viewModel.isShowingImportError = true
-        }
+    /// Uma falha de textura não tem o que o usuário fazer: a cena só fica sem o desenho novo.
+    private func applyTattoos() {
+        try? sceneController.applyTattoos(
+            viewModel.tattoos,
+            highlighting: viewModel.selectedTattooID,
+            quality: viewModel.isInteracting ? .preview : .full
+        )
     }
 
     private func importFile(_ result: Result<URL, Error>) {

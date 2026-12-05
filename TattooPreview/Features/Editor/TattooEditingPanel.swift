@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Controles que não cabem em gesto: opacidade e sair do modo de edição.
+/// Controles que não cabem em gesto: opacidade, remover e sair do modo de edição.
 struct TattooEditingPanel: View {
     @Binding var opacity: Float
     var onOpacityEditingChanged: (Bool) -> Void
+    var onRemove: () -> Void
     var onDone: () -> Void
 
     var body: some View {
@@ -16,9 +17,14 @@ struct TattooEditingPanel: View {
                     Text("Opacidade")
                 }
             }
-            Button("Concluir", action: onDone)
-                .buttonStyle(.borderedProminent)
-                .frame(maxWidth: .infinity)
+            HStack {
+                Button("Remover tatuagem", systemImage: "trash", role: .destructive, action: onRemove)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.bordered)
+                Spacer()
+                Button("Concluir", action: onDone)
+                    .buttonStyle(.borderedProminent)
+            }
         }
         .padding()
         .background(.regularMaterial, in: .rect(cornerRadius: 20))
@@ -28,5 +34,5 @@ struct TattooEditingPanel: View {
 
 #Preview {
     @Previewable @State var opacity: Float = 0.9
-    TattooEditingPanel(opacity: $opacity, onOpacityEditingChanged: { _ in }, onDone: {})
+    TattooEditingPanel(opacity: $opacity, onOpacityEditingChanged: { _ in }, onRemove: {}, onDone: {})
 }

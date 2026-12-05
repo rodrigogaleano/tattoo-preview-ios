@@ -7,31 +7,40 @@ import Testing
 struct EditorViewModelTests {
     private struct LoadFailure: Error {}
 
-    private func importedViewModel() async throws -> EditorViewModel {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
-        let data = try TestImages.png(width: 8, height: 8)
+    private func makeViewModel() -> EditorViewModel {
+        EditorViewModel(store: InMemoryEditorStore())
+    }
+
+    private func importArtwork(into viewModel: EditorViewModel, width: Int = 8, height: Int = 8) async throws {
+        let data = try TestImages.png(width: width, height: height)
         await viewModel.importTattoo { data }
-        return viewModel
+    }
+
+    /// Com densidade 0,5 e largura padrão, a arte quadrada ocupa ±0,02 em UV ao redor do centro.
+    private func addTattoo(to viewModel: EditorViewModel, at uv: SIMD2<Float>) async throws {
+        try await importArtwork(into: viewModel)
+        viewModel.tapBody(at: uv, uvUnitsPerMeter: 0.5)
     }
 
     private func placedViewModel() async throws -> EditorViewModel {
-        let viewModel = try await importedViewModel()
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        let viewModel = makeViewModel()
+        try await addTattoo(to: viewModel, at: [0.3, 0.6])
         return viewModel
     }
 
-    @Test func startsLoading() {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+    @Test func startsLoadingWithoutTattoos() {
+        let viewModel = makeViewModel()
 
         #expect(viewModel.avatarState == .loading)
         #expect(viewModel.avatar == AvatarConfiguration())
         #expect(!viewModel.isAdjustingAvatar)
-        #expect(viewModel.artwork == nil)
+        #expect(viewModel.tattoos.isEmpty)
         #expect(!viewModel.isAwaitingPlacement)
+        #expect(!viewModel.isEditingTattoo)
     }
 
     @Test func avatarDidLoadMarksLoaded() {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = makeViewModel()
 
         viewModel.avatarDidLoad()
 
@@ -39,7 +48,7 @@ struct EditorViewModelTests {
     }
 
     @Test func avatarDidFailMarksFailed() {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = makeViewModel()
 
         viewModel.avatarDidFail()
 
@@ -47,64 +56,126 @@ struct EditorViewModelTests {
     }
 
     @Test func importingArtworkAwaitsPlacement() async throws {
-        let viewModel = try await importedViewModel()
+        let viewModel = makeViewModel()
 
-        #expect(viewModel.artwork?.image.width == 8)
+        try await importArtwork(into: viewModel)
+
+        #expect(viewModel.pendingArtwork?.image.width == 8)
         #expect(viewModel.isAwaitingPlacement)
+        #expect(viewModel.tattoos.isEmpty)
         #expect(!viewModel.isShowingImportError)
     }
 
-    @Test func failedLoadKeepsPreviousArtworkAndShowsError() async throws {
-        let viewModel = try await importedViewModel()
-        let previous = viewModel.artwork
+    @Test func failedLoadShowsErrorAndKeepsTattoos() async throws {
+        let viewModel = try await placedViewModel()
 
         await viewModel.importTattoo { throw LoadFailure() }
 
-        #expect(viewModel.artwork == previous)
+        #expect(viewModel.tattoos.count == 1)
+        #expect(!viewModel.isAwaitingPlacement)
         #expect(viewModel.isShowingImportError)
     }
 
     @Test func unreadableDataShowsError() async {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = makeViewModel()
 
         await viewModel.importTattoo { Data("not an image".utf8) }
 
-        #expect(viewModel.artwork == nil)
+        #expect(!viewModel.isAwaitingPlacement)
         #expect(viewModel.isShowingImportError)
     }
 
-    @Test func tapWithoutArtworkDoesNotPlace() {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+    @Test func cancelingDropsPendingArtwork() async throws {
+        let viewModel = makeViewModel()
+        try await importArtwork(into: viewModel)
 
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        viewModel.cancelPendingTattoo()
 
-        #expect(viewModel.placement == nil)
+        #expect(!viewModel.isAwaitingPlacement)
+        #expect(viewModel.tattoos.isEmpty)
     }
 
-    @Test func placingUsesDefaultsAndStartsEditing() async throws {
-        let viewModel = try await importedViewModel()
+    @Test func tapWithoutArtworkOrTattoosDoesNothing() {
+        let viewModel = makeViewModel()
 
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        viewModel.tapBody(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
 
-        #expect(viewModel.placement == TattooPlacement(
+        #expect(viewModel.tattoos.isEmpty)
+        #expect(!viewModel.isEditingTattoo)
+    }
+
+    @Test func placingAddsTattooWithDefaultsAndSelectsIt() async throws {
+        let viewModel = try await placedViewModel()
+
+        let tattoo = try #require(viewModel.tattoos.first)
+        #expect(tattoo.placement == TattooPlacement(
             uv: [0.3, 0.6],
             uvUnitsPerMeter: 0.5,
             width: EditorViewModel.defaultTattooWidth,
             rotation: 0,
             opacity: EditorViewModel.defaultTattooOpacity
         ))
+        #expect(viewModel.selectedTattooID == tattoo.id)
         #expect(!viewModel.isAwaitingPlacement)
-        #expect(viewModel.isEditingTattoo)
     }
 
-    @Test func tapOutsideEditingDoesNotMoveTattoo() async throws {
+    @Test func addingAnotherTattooKeepsTheFirst() async throws {
         let viewModel = try await placedViewModel()
+        let first = try #require(viewModel.tattoos.first)
+
+        try await addTattoo(to: viewModel, at: [0.7, 0.2])
+
+        #expect(viewModel.tattoos.count == 2)
+        #expect(viewModel.tattoos.first == first)
+        #expect(viewModel.selectedTattoo?.placement.uv == [0.7, 0.2])
+    }
+
+    @Test func importingWhileEditingEndsEditing() async throws {
+        let viewModel = try await placedViewModel()
+
+        try await importArtwork(into: viewModel)
+
+        #expect(!viewModel.isEditingTattoo)
+        #expect(viewModel.isAwaitingPlacement)
+    }
+
+    @Test func tappingATattooSelectsIt() async throws {
+        let viewModel = try await placedViewModel()
+        let first = try #require(viewModel.tattoos.first)
+        try await addTattoo(to: viewModel, at: [0.7, 0.2])
+
+        viewModel.tapBody(at: [0.31, 0.59], uvUnitsPerMeter: 0.5)
+
+        #expect(viewModel.selectedTattooID == first.id)
+        #expect(viewModel.tattoos.first?.placement == first.placement)
+    }
+
+    @Test func tappingOverlapSelectsTheTopTattoo() async throws {
+        let viewModel = try await placedViewModel()
+        try await addTattoo(to: viewModel, at: [0.31, 0.6])
+        let top = try #require(viewModel.tattoos.last)
         viewModel.endEditing()
 
-        viewModel.placeTattoo(at: [0.9, 0.9], uvUnitsPerMeter: 1)
+        viewModel.tapBody(at: [0.305, 0.6], uvUnitsPerMeter: 0.5)
 
-        #expect(viewModel.placement?.uv == [0.3, 0.6])
-        #expect(!viewModel.canPlaceByTap)
+        #expect(viewModel.selectedTattooID == top.id)
+    }
+
+    @Test func tappingEmptySkinEndsEditing() async throws {
+        let viewModel = try await placedViewModel()
+
+        viewModel.tapBody(at: [0.9, 0.9], uvUnitsPerMeter: 1)
+
+        #expect(!viewModel.isEditingTattoo)
+        #expect(viewModel.tattoos.first?.placement.uv == [0.3, 0.6])
+    }
+
+    @Test func tappingOutsideTheBodyEndsEditing() async throws {
+        let viewModel = try await placedViewModel()
+
+        viewModel.tapOutsideBody()
+
+        #expect(!viewModel.isEditingTattoo)
     }
 
     @Test func dragKeepsOffsetBetweenFingerAndCenter() async throws {
@@ -113,14 +184,14 @@ struct EditorViewModelTests {
         // A primeira amostra processada já chega longe do toque inicial.
         viewModel.dragTattoo(from: [0.32, 0.6], to: [0.37, 0.65], uvUnitsPerMeter: 0.6)
 
-        var placement = try #require(viewModel.placement)
+        var placement = try #require(viewModel.selectedTattoo?.placement)
         #expect(abs(placement.uv.x - 0.35) < 1e-5)
         #expect(abs(placement.uv.y - 0.65) < 1e-5)
         #expect(viewModel.isDraggingTattoo)
 
         viewModel.dragTattoo(from: nil, to: [0.42, 0.7], uvUnitsPerMeter: 0.8)
 
-        placement = try #require(viewModel.placement)
+        placement = try #require(viewModel.selectedTattoo?.placement)
         #expect(abs(placement.uv.x - 0.4) < 1e-5)
         #expect(abs(placement.uv.y - 0.7) < 1e-5)
         #expect(placement.uvUnitsPerMeter == 0.8)
@@ -132,13 +203,24 @@ struct EditorViewModelTests {
         #expect(!viewModel.isInteracting)
     }
 
-    @Test func dragOutsideEditingIsIgnored() async throws {
+    @Test func dragMovesOnlyTheSelectedTattoo() async throws {
+        let viewModel = try await placedViewModel()
+        let first = try #require(viewModel.tattoos.first)
+        try await addTattoo(to: viewModel, at: [0.7, 0.2])
+
+        viewModel.dragTattoo(from: [0.7, 0.2], to: [0.75, 0.25], uvUnitsPerMeter: 0.5)
+
+        #expect(viewModel.tattoos.first == first)
+        #expect(viewModel.tattoos.last?.placement.uv == [0.75, 0.25])
+    }
+
+    @Test func dragWithoutSelectionIsIgnored() async throws {
         let viewModel = try await placedViewModel()
         viewModel.endEditing()
 
         viewModel.dragTattoo(from: [0.3, 0.6], to: [0.5, 0.5], uvUnitsPerMeter: 0.5)
 
-        #expect(viewModel.placement?.uv == [0.3, 0.6])
+        #expect(viewModel.tattoos.first?.placement.uv == [0.3, 0.6])
         #expect(!viewModel.isInteracting)
     }
 
@@ -147,7 +229,7 @@ struct EditorViewModelTests {
 
         viewModel.dragTattoo(from: nil, to: [0.5, 0.5], uvUnitsPerMeter: 0.5)
 
-        #expect(viewModel.placement?.uv == [0.3, 0.6])
+        #expect(viewModel.selectedTattoo?.placement.uv == [0.3, 0.6])
         #expect(!viewModel.isDraggingTattoo)
     }
 
@@ -157,7 +239,7 @@ struct EditorViewModelTests {
         viewModel.transformTattoo(magnification: 1.5, rotation: 0.2)
         viewModel.transformTattoo(magnification: 2, rotation: 0.5)
 
-        let placement = try #require(viewModel.placement)
+        let placement = try #require(viewModel.selectedTattoo?.placement)
         #expect(abs(placement.width - EditorViewModel.defaultTattooWidth * 2) < 1e-5)
         #expect(abs(placement.rotation - -0.5) < 1e-5)
         #expect(viewModel.isInteracting)
@@ -165,17 +247,17 @@ struct EditorViewModelTests {
         viewModel.endTransform()
         viewModel.transformTattoo(magnification: 0.5, rotation: 0)
 
-        #expect(abs((viewModel.placement?.width ?? 0) - EditorViewModel.defaultTattooWidth) < 1e-5)
+        #expect(abs((viewModel.selectedTattoo?.placement.width ?? 0) - EditorViewModel.defaultTattooWidth) < 1e-5)
     }
 
     @Test func widthIsClamped() async throws {
         let viewModel = try await placedViewModel()
 
         viewModel.transformTattoo(magnification: 100, rotation: 0)
-        #expect(viewModel.placement?.width == TattooPlacement.widthRange.upperBound)
+        #expect(viewModel.selectedTattoo?.placement.width == TattooPlacement.widthRange.upperBound)
 
         viewModel.transformTattoo(magnification: 0.001, rotation: 0)
-        #expect(viewModel.placement?.width == TattooPlacement.widthRange.lowerBound)
+        #expect(viewModel.selectedTattoo?.placement.width == TattooPlacement.widthRange.lowerBound)
     }
 
     @Test func opacityIsClampedAndMarksInteraction() async throws {
@@ -184,7 +266,7 @@ struct EditorViewModelTests {
         viewModel.opacityEditingChanged(true)
         viewModel.tattooOpacity = 0
 
-        #expect(viewModel.placement?.opacity == TattooPlacement.opacityRange.lowerBound)
+        #expect(viewModel.selectedTattoo?.placement.opacity == TattooPlacement.opacityRange.lowerBound)
         #expect(viewModel.isInteracting)
 
         viewModel.opacityEditingChanged(false)
@@ -202,25 +284,14 @@ struct EditorViewModelTests {
         #expect(!viewModel.isInteracting)
     }
 
-    @Test func replacingArtworkKeepsPlacement() async throws {
+    @Test func removingDeletesOnlyTheSelectedTattoo() async throws {
         let viewModel = try await placedViewModel()
-        let placement = viewModel.placement
-        let previous = viewModel.artwork
+        let first = try #require(viewModel.tattoos.first)
+        try await addTattoo(to: viewModel, at: [0.7, 0.2])
 
-        let data = try TestImages.png(width: 16, height: 8)
-        await viewModel.importTattoo { data }
+        viewModel.removeSelectedTattoo()
 
-        #expect(viewModel.artwork != previous)
-        #expect(viewModel.placement == placement)
-    }
-
-    @Test func removeTattooClearsEverything() async throws {
-        let viewModel = try await placedViewModel()
-
-        viewModel.removeTattoo()
-
-        #expect(viewModel.artwork == nil)
-        #expect(viewModel.placement == nil)
+        #expect(viewModel.tattoos == [first])
         #expect(!viewModel.isEditingTattoo)
     }
 }

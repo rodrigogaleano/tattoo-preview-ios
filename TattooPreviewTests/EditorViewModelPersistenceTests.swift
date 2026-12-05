@@ -6,58 +6,91 @@ import Testing
 @MainActor
 struct EditorViewModelPersistenceTests {
     private let avatar = AvatarConfiguration(weight: -0.5, skinTone: .typeVI)
-    private let placement = TattooPlacement(
-        uv: [0.4, 0.5], uvUnitsPerMeter: 0.5, width: 0.1, rotation: 0.3, opacity: 0.6
+    private let saved = SavedTattoo(
+        id: UUID(),
+        placement: TattooPlacement(uv: [0.4, 0.5], uvUnitsPerMeter: 0.5, width: 0.1, rotation: 0.3, opacity: 0.6)
     )
 
-    @Test func restoresSavedAvatarArtworkAndPlacement() throws {
+    private func addTattoo(to viewModel: EditorViewModel, at uv: SIMD2<Float> = [0.3, 0.6]) async {
+        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
+        viewModel.tapBody(at: uv, uvUnitsPerMeter: 0.5)
+    }
+
+    @Test func restoresSavedAvatarAndTattoos() throws {
         let store = InMemoryEditorStore(StoredEditor(
-            state: EditorState(avatar: avatar, placement: placement),
-            artworkPNG: try TestImages.png(width: 8, height: 4)
+            state: EditorState(avatar: avatar, tattoos: [saved]),
+            artworks: [saved.id: try TestImages.png(width: 8, height: 4)]
         ))
 
         let viewModel = EditorViewModel(store: store)
 
         #expect(viewModel.avatar == avatar)
-        #expect(viewModel.artwork?.image.width == 8)
-        #expect(viewModel.placement == placement)
+        #expect(viewModel.tattoos.count == 1)
+        #expect(viewModel.tattoos.first?.id == saved.id)
+        #expect(viewModel.tattoos.first?.placement == saved.placement)
+        #expect(viewModel.tattoos.first?.artwork.image.width == 8)
         #expect(!viewModel.isEditingTattoo)
     }
 
-    @Test func dropsPlacementWithoutReadableArtwork() {
+    @Test func dropsTattoosWithoutReadableArtwork() {
         let store = InMemoryEditorStore(StoredEditor(
-            state: EditorState(avatar: avatar, placement: placement),
-            artworkPNG: Data("not an image".utf8)
+            state: EditorState(avatar: avatar, tattoos: [saved]),
+            artworks: [saved.id: Data("not an image".utf8)]
         ))
 
         let viewModel = EditorViewModel(store: store)
 
         #expect(viewModel.avatar == avatar)
-        #expect(viewModel.artwork == nil)
-        #expect(viewModel.placement == nil)
+        #expect(viewModel.tattoos.isEmpty)
     }
 
-    @Test func importSavesReducedArtwork() async throws {
+    @Test func pendingArtworkIsNotSaved() async {
+        let store = InMemoryEditorStore()
+        let viewModel = EditorViewModel(store: store)
+
+        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
+
+        #expect(store.stored.artworks.isEmpty)
+    }
+
+    @Test func placingSavesReducedArtworkAndState() async throws {
         let store = InMemoryEditorStore()
         let viewModel = EditorViewModel(store: store)
 
         await viewModel.importTattoo { try TestImages.png(width: 2048, height: 1024) }
+        viewModel.tapBody(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
 
-        let png = try #require(store.stored.artworkPNG)
-        let saved = try TattooImageDecoder.decode(png, maxPixelSize: 4096)
-        #expect(saved.width == TattooImageDecoder.maxPixelSize)
-        #expect(store.stored.state?.placement == nil)
+        let tattoo = try #require(viewModel.tattoos.first)
+        let png = try #require(store.stored.artworks[tattoo.id])
+        let image = try TattooImageDecoder.decode(png, maxPixelSize: 4096)
+        #expect(image.width == TattooImageDecoder.maxPixelSize)
+        #expect(store.stored.state?.tattoos == [SavedTattoo(id: tattoo.id, placement: tattoo.placement)])
     }
 
-    @Test func endEditingSavesPlacement() async throws {
+    @Test func endEditingSavesEdits() async throws {
         let store = InMemoryEditorStore()
         let viewModel = EditorViewModel(store: store)
-        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        await addTattoo(to: viewModel)
+        viewModel.transformTattoo(magnification: 2, rotation: 0)
+        viewModel.endTransform()
 
         viewModel.endEditing()
 
-        #expect(store.stored.state?.placement == viewModel.placement)
+        let tattoo = try #require(viewModel.tattoos.first)
+        #expect(store.stored.state?.tattoos.first?.placement == tattoo.placement)
+    }
+
+    @Test func switchingSelectionSavesEdits() async throws {
+        let store = InMemoryEditorStore()
+        let viewModel = EditorViewModel(store: store)
+        await addTattoo(to: viewModel, at: [0.3, 0.6])
+        await addTattoo(to: viewModel, at: [0.7, 0.2])
+        viewModel.transformTattoo(magnification: 2, rotation: 0)
+        viewModel.endTransform()
+
+        viewModel.tapBody(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+
+        #expect(store.stored.state?.tattoos.last?.placement == viewModel.tattoos.last?.placement)
     }
 
     @Test func saveStateStoresAvatar() {
@@ -67,29 +100,28 @@ struct EditorViewModelPersistenceTests {
 
         viewModel.saveState()
 
-        #expect(store.stored.state == EditorState(avatar: avatar, placement: nil))
+        #expect(store.stored.state == EditorState(avatar: avatar, tattoos: []))
     }
 
-    @Test func removingClearsSavedTattoo() async throws {
+    @Test func removingDeletesSavedTattoo() async throws {
         let store = InMemoryEditorStore()
         let viewModel = EditorViewModel(store: store)
-        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        await addTattoo(to: viewModel)
 
-        viewModel.removeTattoo()
+        viewModel.removeSelectedTattoo()
 
-        #expect(store.stored.artworkPNG == nil)
-        #expect(store.stored.state?.placement == nil)
+        #expect(store.stored.artworks.isEmpty)
+        #expect(store.stored.state?.tattoos.isEmpty == true)
     }
 
-    @Test func saveFailureKeepsEditing() async throws {
+    @Test func saveFailureKeepsEditing() async {
         let store = InMemoryEditorStore()
         store.failsOnSave = true
         let viewModel = EditorViewModel(store: store)
 
-        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
+        await addTattoo(to: viewModel)
 
-        #expect(viewModel.artwork != nil)
+        #expect(viewModel.tattoos.count == 1)
         #expect(!viewModel.isShowingImportError)
     }
 }
