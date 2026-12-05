@@ -1,10 +1,13 @@
 import Foundation
 import simd
 
-/// Câmera girando em volta do avatar, que fica centrado na origem.
+/// Câmera girando em volta de um ponto: o centro do avatar (na origem) ou um ponto do corpo em foco.
 nonisolated struct CameraOrbit: Equatable {
     static let pitchRange: ClosedRange<Float> = -1.2...1.2
-    static let distanceRange: ClosedRange<Float> = 1.0...4.0
+    static let distanceRange: ClosedRange<Float> = 0.5...4.0
+    static let defaultDistance: Float = 2.6
+    /// Perto o bastante para ver detalhe de mão ou tornozelo, sem atravessar o corpo.
+    static let focusDistance: Float = 0.7
     /// Quanto o corpo gira por ponto arrastado na tela.
     static let radiansPerPoint: Float = 0.008
 
@@ -12,10 +15,28 @@ nonisolated struct CameraOrbit: Equatable {
     var yaw: Float = 0
     /// Radianos acima (positivo) ou abaixo do horizonte.
     var pitch: Float = 0
-    var distance: Float = 2.6
+    var distance: Float = defaultDistance
+    /// Ponto para onde a câmera olha e em volta do qual gira.
+    var target: SIMD3<Float> = .zero
 
     var position: SIMD3<Float> {
-        [distance * cos(pitch) * sin(yaw), distance * sin(pitch), distance * cos(pitch) * cos(yaw)]
+        target + [distance * cos(pitch) * sin(yaw), distance * sin(pitch), distance * cos(pitch) * cos(yaw)]
+    }
+
+    /// Aproxima de um ponto do corpo, mantendo o ângulo atual.
+    func focused(on point: SIMD3<Float>) -> CameraOrbit {
+        var orbit = self
+        orbit.target = point
+        orbit.distance = Self.focusDistance
+        return orbit
+    }
+
+    /// Volta ao corpo inteiro, mantendo o ângulo atual.
+    func unfocused() -> CameraOrbit {
+        var orbit = self
+        orbit.target = .zero
+        orbit.distance = Self.defaultDistance
+        return orbit
     }
 
     /// O corpo acompanha o dedo: arrastar para a direita gira a frente para a direita,

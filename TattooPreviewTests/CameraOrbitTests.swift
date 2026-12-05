@@ -42,4 +42,25 @@ struct CameraOrbitTests {
         #expect(CameraOrbit().zoomed(by: 0.01).distance == CameraOrbit.distanceRange.upperBound)
         #expect(CameraOrbit().zoomed(by: 0) == CameraOrbit())
     }
+
+    @Test func focusingKeepsTheAngleAndOrbitsAroundThePoint() {
+        let point: SIMD3<Float> = [0.1, -0.7, 0.05]
+        let orbit = CameraOrbit().dragged(by: [120, 30]).focused(on: point)
+
+        #expect(orbit.target == point)
+        #expect(orbit.distance == CameraOrbit.focusDistance)
+        #expect(abs(orbit.yaw - CameraOrbit().dragged(by: [120, 30]).yaw) < 1e-6)
+        #expect(abs(simd_distance(orbit.dragged(by: [200, 0]).position, point) - CameraOrbit.focusDistance) < 1e-5)
+    }
+
+    @Test func unfocusingReturnsToTheWholeBodyAtTheSameAngle() {
+        let focused = CameraOrbit().dragged(by: [120, 30]).focused(on: [0.1, -0.7, 0.05])
+
+        let orbit = focused.unfocused()
+
+        #expect(orbit.target == .zero)
+        #expect(orbit.distance == CameraOrbit.defaultDistance)
+        #expect(orbit.yaw == focused.yaw)
+        #expect(orbit.pitch == focused.pitch)
+    }
 }
