@@ -60,13 +60,17 @@ final class AvatarSceneController {
     }
 
     /// Durante um gesto use `.preview`: compor e enviar 2048² a cada quadro trava o gesto.
-    func applyTattoo(_ tattoo: CGImage?, placement: TattooPlacement?, quality: TattooTextureQuality) throws {
-        guard let tattoo, let placement else {
+    func applyTattoos(
+        _ tattoos: [Tattoo],
+        highlighting selectedID: UUID?,
+        quality: TattooTextureQuality
+    ) throws {
+        guard !tattoos.isEmpty else {
             skinTexture = nil
             applyMaterial()
             return
         }
-        guard let image = TattooCompositor.compose(tattoo: tattoo, placement: placement, size: quality.size)
+        guard let image = TattooCompositor.compose(tattoos, highlighting: selectedID, size: quality.size)
         else { return }
 
         // Uma textura por qualidade: `replace` reaproveita a memória só com o mesmo tamanho.

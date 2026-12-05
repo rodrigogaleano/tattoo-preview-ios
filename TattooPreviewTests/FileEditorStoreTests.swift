@@ -3,25 +3,43 @@ import Testing
 @testable import TattooPreview
 
 struct FileEditorStoreTests {
-    private let directory = URL.temporaryDirectory.appending(path: "FileEditorStoreTests-\(UUID().uuidString)")
+    /// Com espaço no nome, como "Application Support": pega caminho que vaza codificado.
+    private let directory = URL.temporaryDirectory.appending(path: "File Editor Store \(UUID().uuidString)")
     private var store: FileEditorStore { FileEditorStore(directory: directory) }
 
-    private let state = EditorState(
-        avatar: AvatarConfiguration(weight: 0.4, skinTone: .typeV),
+    private let first = SavedTattoo(
+        id: UUID(),
         placement: TattooPlacement(uv: [0.2, 0.7], uvUnitsPerMeter: 0.4, width: 0.12, rotation: 1.2, opacity: 0.5)
     )
+    private let second = SavedTattoo(
+        id: UUID(),
+        placement: TattooPlacement(uv: [0.6, 0.3], uvUnitsPerMeter: 0.5, width: 0.05, rotation: 0, opacity: 1)
+    )
+
+    private var state: EditorState {
+        EditorState(avatar: AvatarConfiguration(weight: 0.4, skinTone: .typeV), tattoos: [first, second])
+    }
 
     @Test func emptyDirectoryLoadsNothing() {
         #expect(store.load() == StoredEditor())
     }
 
-    @Test func roundTripsStateAndArtwork() throws {
-        let png = try TestImages.png(width: 8, height: 4)
+    @Test func roundTripsStateAndArtworks() throws {
+        let firstPNG = try TestImages.png(width: 8, height: 4)
+        let secondPNG = try TestImages.png(width: 4, height: 8)
 
         try store.saveState(state)
-        try store.saveArtwork(png)
+        try store.saveArtwork(firstPNG, id: first.id)
+        try store.saveArtwork(secondPNG, id: second.id)
 
-        #expect(store.load() == StoredEditor(state: state, artworkPNG: png))
+        #expect(store.load() == StoredEditor(state: state, artworks: [first.id: firstPNG, second.id: secondPNG]))
+    }
+
+    @Test func missingArtworkIsLeftOut() throws {
+        try store.saveState(state)
+        try store.saveArtwork(try TestImages.png(width: 8, height: 4), id: first.id)
+
+        #expect(Set(store.load().artworks.keys) == [first.id])
     }
 
     @Test func corruptedStateLoadsAsMissing() throws {
@@ -31,12 +49,14 @@ struct FileEditorStoreTests {
         #expect(store.load().state == nil)
     }
 
-    @Test func savingNilArtworkDeletesIt() throws {
-        try store.saveArtwork(try TestImages.png(width: 8, height: 4))
+    @Test func deletingArtworkRemovesOnlyIt() throws {
+        try store.saveState(state)
+        try store.saveArtwork(try TestImages.png(width: 8, height: 4), id: first.id)
+        try store.saveArtwork(try TestImages.png(width: 8, height: 4), id: second.id)
 
-        try store.saveArtwork(nil)
-        try store.saveArtwork(nil)
+        try store.deleteArtwork(id: first.id)
+        try store.deleteArtwork(id: first.id)
 
-        #expect(store.load().artworkPNG == nil)
+        #expect(Set(store.load().artworks.keys) == [second.id])
     }
 }

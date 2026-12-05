@@ -12,7 +12,15 @@ App iOS nativo (Swift/SwiftUI) em que o usuário monta um avatar 3D estilo "cria
 - Posicionar a tatuagem tocando no corpo; arrastar, escala (pinça), rotação, opacidade e remover
 - Persistir localmente o avatar e a tatuagem (restaurar ao reabrir o app)
 
-Fora do MVP: nome final, monetização, conta de usuário, nuvem, múltiplas tatuagens simultâneas, identidade visual, altura do avatar (só faz sentido junto com tamanho da tatuagem em cm; quando vier, via blend shapes de altura do MPFB, não escala no eixo Y). Não implementar nem adicionar abstração especulativa para isso. Sem identidade visual ainda: só componentes/cores padrão do sistema.
+## Depois do MVP (decidido)
+
+Prioridade em funcionalidades, não em identidade visual. Em ordem:
+
+1. Várias tatuagens no corpo: tocar numa tatuagem a seleciona para edição.
+2. Marcar tatuagens que o usuário já tem: travadas e presentes em qualquer plano.
+3. Planos (A, B…): conjuntos de tatuagens novas para comparar, trocados por um menu na mesma tela.
+
+Fora do MVP: nome final, monetização, conta de usuário, nuvem, identidade visual, altura do avatar (só faz sentido junto com tamanho da tatuagem em cm; quando vier, via blend shapes de altura do MPFB, não escala no eixo Y). Não implementar nem adicionar abstração especulativa para isso. Sem identidade visual ainda: só componentes/cores padrão do sistema.
 
 ## Arquitetura
 
@@ -30,7 +38,7 @@ Fora do MVP: nome final, monetização, conta de usuário, nuvem, múltiplas tat
 
 ## Persistência
 
-- Codable em JSON no Application Support + PNG da tatuagem como arquivo. Sem SwiftData/Core Data: é um registro só.
+- Codable em JSON no Application Support + um PNG por tatuagem. Sem SwiftData/Core Data: é um registro só.
 
 ## Dependency Injection
 

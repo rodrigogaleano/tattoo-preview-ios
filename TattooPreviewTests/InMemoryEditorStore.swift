@@ -21,8 +21,13 @@ final class InMemoryEditorStore: EditorStore {
         stored.state = state
     }
 
-    func saveArtwork(_ png: Data?) throws {
+    func saveArtwork(_ png: Data, id: UUID) throws {
         if failsOnSave { throw SaveFailure() }
-        stored.artworkPNG = png
+        stored.artworks[id] = png
+    }
+
+    func deleteArtwork(id: UUID) throws {
+        if failsOnSave { throw SaveFailure() }
+        stored.artworks[id] = nil
     }
 }

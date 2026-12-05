@@ -5,3 +5,4 @@ excluded:
 identifier_name:
   excluded:
     - uv
+    - id

@@ -24,9 +24,15 @@ struct TattooCompositorTests {
         return data[row * image.bytesPerRow + column * image.bitsPerPixel / 8]
     }
 
+    private func tattoo(at uv: SIMD2<Float>, opacity: Float = 1) throws -> Tattoo {
+        Tattoo(
+            artwork: TattooArtwork(image: try blackSquare()),
+            placement: TattooPlacement(uv: uv, uvUnitsPerMeter: 2.5, width: 0.1, rotation: 0, opacity: opacity)
+        )
+    }
+
     private func compose(uv: SIMD2<Float>, opacity: Float = 1) throws -> CGImage {
-        let placement = TattooPlacement(uv: uv, uvUnitsPerMeter: 2.5, width: 0.1, rotation: 0, opacity: opacity)
-        return try #require(TattooCompositor.compose(tattoo: try blackSquare(), placement: placement, size: size))
+        try #require(TattooCompositor.compose([try tattoo(at: uv, opacity: opacity)], size: size))
     }
 
     @Test func darkensPlacementAndKeepsRestWhite() throws {
@@ -47,5 +53,37 @@ struct TattooCompositorTests {
 
         #expect(try red(in: image, at: [0.25, 0.8]) < 10)
         #expect(try red(in: image, at: [0.25, 0.2]) == 255)
+    }
+
+    @Test func drawsEveryTattoo() throws {
+        let image = try #require(TattooCompositor.compose(
+            [try tattoo(at: [0.25, 0.25]), try tattoo(at: [0.75, 0.75])], size: size
+        ))
+
+        #expect(try red(in: image, at: [0.25, 0.25]) < 10)
+        #expect(try red(in: image, at: [0.75, 0.75]) < 10)
+        #expect(try red(in: image, at: [0.25, 0.75]) == 255)
+    }
+
+    @Test func overlappingTattoosMultiply() throws {
+        let image = try #require(TattooCompositor.compose(
+            [try tattoo(at: [0.5, 0.5], opacity: 0.5), try tattoo(at: [0.5, 0.5], opacity: 0.5)], size: size
+        ))
+
+        #expect((50...80).contains(try red(in: image, at: [0.5, 0.5])))
+    }
+
+    @Test func highlightOutlinesOnlyTheSelectedTattoo() throws {
+        let selected = try tattoo(at: [0.25, 0.5])
+        let other = try tattoo(at: [0.75, 0.5])
+        let image = try #require(TattooCompositor.compose([selected, other], highlighting: selected.id, size: 2048))
+
+        // A arte ocupa ±0,125 em UV. Logo à esquerda de cada uma, só a selecionada tem contorno.
+        // O traço é tracejado, então procura ao longo da borda.
+        let samples = stride(from: Float(0.4), through: 0.6, by: 0.002)
+        let selectedEdge = try samples.map { try red(in: image, at: [0.125 - 1.5 / 2048, $0]) }
+        let otherEdge = try samples.map { try red(in: image, at: [0.625 - 1.5 / 2048, $0]) }
+        #expect((selectedEdge.min() ?? 255) < 100)
+        #expect(otherEdge.allSatisfy { $0 == 255 })
     }
 }

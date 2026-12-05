@@ -1,6 +1,6 @@
 import Foundation
 
-/// JSON do estado e PNG da arte numa pasta própria (Application Support no app).
+/// JSON do estado e um PNG por arte numa pasta própria (Application Support no app).
 struct FileEditorStore: EditorStore {
     private let directory: URL
 
@@ -16,31 +16,39 @@ struct FileEditorStore: EditorStore {
         directory.appending(path: "state.json")
     }
 
-    private var artworkURL: URL {
-        directory.appending(path: "artwork.png")
+    private var artworksDirectory: URL {
+        directory.appending(path: "Artworks", directoryHint: .isDirectory)
+    }
+
+    private func artworkURL(id: UUID) -> URL {
+        artworksDirectory.appending(path: "\(id.uuidString).png")
     }
 
     func load() -> StoredEditor {
         let state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(EditorState.self, from: $0) }
-        return StoredEditor(state: state, artworkPNG: try? Data(contentsOf: artworkURL))
+        var artworks: [UUID: Data] = [:]
+        for tattoo in state?.tattoos ?? [] {
+            artworks[tattoo.id] = try? Data(contentsOf: artworkURL(id: tattoo.id))
+        }
+        return StoredEditor(state: state, artworks: artworks)
     }
 
     func saveState(_ state: EditorState) throws {
-        try write(try JSONEncoder().encode(state), to: stateURL)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(state).write(to: stateURL, options: .atomic)
     }
 
-    func saveArtwork(_ png: Data?) throws {
-        guard let png else {
-            if FileManager.default.fileExists(atPath: artworkURL.path()) {
-                try FileManager.default.removeItem(at: artworkURL)
-            }
+    func saveArtwork(_ png: Data, id: UUID) throws {
+        try FileManager.default.createDirectory(at: artworksDirectory, withIntermediateDirectories: true)
+        try png.write(to: artworkURL(id: id), options: .atomic)
+    }
+
+    /// Arte que já não existe não é erro.
+    func deleteArtwork(id: UUID) throws {
+        do {
+            try FileManager.default.removeItem(at: artworkURL(id: id))
+        } catch CocoaError.fileNoSuchFile {
             return
         }
-        try write(png, to: artworkURL)
-    }
-
-    private func write(_ data: Data, to url: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
     }
 }
