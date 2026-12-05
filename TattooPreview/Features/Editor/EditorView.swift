@@ -19,10 +19,21 @@ struct EditorView: View {
 
     private typealias Ray = (origin: SIMD3<Float>, direction: SIMD3<Float>)
 
+    /// O que um arraste faz, decidido onde o dedo encosta: sobre a tatuagem selecionada
+    /// (e destravada) ele a move; em qualquer outro lugar gira o corpo.
+    private enum DragMode {
+        case tattoo
+        case orbit
+    }
+
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: EditorViewModel
     @State private var sceneController = AvatarSceneController()
     @State private var rayRequest: RayRequest?
+    @State private var cameraOrbit = CameraOrbit()
+    /// Órbita no início do gesto atual; os gestos informam valores acumulados desde ali.
+    @State private var orbitBase: CameraOrbit?
+    @State private var dragMode: DragMode?
     @State private var photoSelection: PhotosPickerItem?
     @State private var isPickingPhoto = false
     @State private var isImportingFile = false
@@ -46,10 +57,10 @@ struct EditorView: View {
                 handle(request, ray: ray, startRay: startRay)
             }
         }
-        .realityViewCameraControls(viewModel.isEditingTattoo ? .none : .orbit)
         .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { rayRequest = .tap($0.location) })
-        .simultaneousGesture(dragGesture, isEnabled: viewModel.isEditingTattoo)
+        .simultaneousGesture(dragGesture)
         .simultaneousGesture(transformGesture, isEnabled: viewModel.isEditingTattoo)
+        .simultaneousGesture(zoomGesture, isEnabled: !viewModel.isEditingTattoo)
         .background(Color(.systemBackground))
         .overlay {
             switch viewModel.avatarState {
@@ -115,6 +126,9 @@ struct EditorView: View {
                 viewModel.avatarDidFail()
             }
         }
+        .onChange(of: cameraOrbit) { _, orbit in
+            sceneController.apply(orbit)
+        }
         .onChange(of: viewModel.avatar) { _, avatar in
             sceneController.apply(avatar)
         }
@@ -145,7 +159,7 @@ struct EditorView: View {
         } else if viewModel.isSelectedTattooExisting {
             "Tatuagem que você já tem: fica travada no corpo"
         } else if viewModel.isEditingTattoo {
-            "Arraste para mover, use dois dedos para girar e redimensionar"
+            "Arraste a tatuagem para mover, ou fora dela para girar o corpo. Dois dedos giram e redimensionam"
         } else {
             nil
         }
@@ -171,10 +185,61 @@ struct EditorView: View {
         .padding()
     }
 
+    /// Uma falha de textura não tem o que o usuário fazer: a cena só fica sem o desenho novo.
+    private func applyTattoos() {
+        try? sceneController.applyTattoos(
+            viewModel.tattoos,
+            highlighting: viewModel.selectedTattooID,
+            quality: viewModel.isInteracting ? .preview : .full
+        )
+    }
+
+    private func importFile(_ result: Result<URL, Error>) {
+        Task {
+            await viewModel.importTattoo {
+                let url = try result.get()
+                let isScoped = url.startAccessingSecurityScopedResource()
+                defer {
+                    if isScoped { url.stopAccessingSecurityScopedResource() }
+                }
+                return try Data(contentsOf: url)
+            }
+        }
+    }
+}
+
+// MARK: - Gestos
+
+extension EditorView {
+    /// Sem tatuagem selecionada, todo arraste gira o corpo e não precisa de raycast. Com uma
+    /// selecionada, o primeiro evento vai para a cena decidir pelo ponto inicial.
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
-            .onChanged { rayRequest = .drag(start: $0.startLocation, location: $0.location, ended: false) }
-            .onEnded { rayRequest = .drag(start: $0.startLocation, location: $0.location, ended: true) }
+            .onChanged { value in
+                if dragMode == nil, !viewModel.isEditingTattoo { dragMode = .orbit }
+                if dragMode == .orbit {
+                    orbit(by: value.translation)
+                } else {
+                    rayRequest = .drag(start: value.startLocation, location: value.location, ended: false)
+                }
+            }
+            .onEnded { value in
+                if dragMode == .orbit {
+                    endDrag()
+                } else {
+                    rayRequest = .drag(start: value.startLocation, location: value.location, ended: true)
+                }
+            }
+    }
+
+    private var zoomGesture: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let base = orbitBase ?? cameraOrbit
+                orbitBase = base
+                cameraOrbit = base.zoomed(by: Float(value.magnification))
+            }
+            .onEnded { _ in orbitBase = nil }
     }
 
     private var transformGesture: some Gesture {
@@ -198,40 +263,41 @@ struct EditorView: View {
             } else {
                 viewModel.tapOutsideBody()
             }
-        case .drag(_, _, let ended):
-            if let hit {
-                // O raycast do ponto inicial só é preciso uma vez por arraste.
-                let start = viewModel.isDraggingTattoo ? nil : hitTest(startRay)?.uv
-                viewModel.dragTattoo(from: start, to: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+        case .drag(let start, let location, let ended):
+            // O raycast do ponto inicial só é preciso uma vez por arraste.
+            let startUV = viewModel.isDraggingTattoo ? nil : hitTest(startRay)?.uv
+            if dragMode == nil { dragMode = startsOnEditableTattoo(startUV) ? .tattoo : .orbit }
+            switch dragMode {
+            case .tattoo:
+                if let hit {
+                    viewModel.dragTattoo(from: startUV, to: hit.uv, uvUnitsPerMeter: hit.uvUnitsPerMeter)
+                }
+            case .orbit, nil:
+                orbit(by: CGSize(width: location.x - start.x, height: location.y - start.y))
             }
-            if ended { viewModel.endDrag() }
+            if ended { endDrag() }
         }
+    }
+
+    private func startsOnEditableTattoo(_ uv: SIMD2<Float>?) -> Bool {
+        guard let uv, let tattoo = viewModel.selectedTattoo, !tattoo.isExisting else { return false }
+        return tattoo.contains(uv)
+    }
+
+    private func orbit(by translation: CGSize) {
+        let base = orbitBase ?? cameraOrbit
+        orbitBase = base
+        cameraOrbit = base.dragged(by: [Float(translation.width), Float(translation.height)])
+    }
+
+    private func endDrag() {
+        viewModel.endDrag()
+        dragMode = nil
+        orbitBase = nil
     }
 
     private func hitTest(_ ray: Ray?) -> MeshHit? {
         ray.flatMap { sceneController.hitTest(origin: $0.origin, direction: $0.direction) }
-    }
-
-    /// Uma falha de textura não tem o que o usuário fazer: a cena só fica sem o desenho novo.
-    private func applyTattoos() {
-        try? sceneController.applyTattoos(
-            viewModel.tattoos,
-            highlighting: viewModel.selectedTattooID,
-            quality: viewModel.isInteracting ? .preview : .full
-        )
-    }
-
-    private func importFile(_ result: Result<URL, Error>) {
-        Task {
-            await viewModel.importTattoo {
-                let url = try result.get()
-                let isScoped = url.startAccessingSecurityScopedResource()
-                defer {
-                    if isScoped { url.stopAccessingSecurityScopedResource() }
-                }
-                return try Data(contentsOf: url)
-            }
-        }
     }
 }
 

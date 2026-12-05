@@ -33,7 +33,7 @@ Fora do MVP: nome final, monetização, conta de usuário, nuvem, identidade vis
 - RealityKit (`RealityView`), não SceneKit (soft-deprecated desde a WWDC25).
 - Avatar em `.usdz` (`TattooPreview/Resources/Avatar/avatar.usdz`, gerado no Blender com MPFB/MakeHuman, CC0) com UV e blend shapes para peso/corpulência.
 - Tom de pele por presets (escala Fitzpatrick I–VI), aplicados como `baseColor.tint` de um `PhysicallyBasedMaterial` sobre a textura de pele neutra/clara. Uma textura só, sem variação por tom.
-- Câmera: `.realityViewCameraControls(.orbit)` (órbita + pinch-zoom nativos).
+- Câmera: órbita própria (`CameraOrbit` em `Core/Rendering/`), não `.realityViewCameraControls`: com tatuagem selecionada, o arraste decide pelo ponto inicial se move a tatuagem ou gira o corpo, o que a órbita nativa não permite.
 - Tatuagem pintada no espaço de textura: raycast contra os triângulos do mesh (cópia na CPU), cálculo do UV por coordenadas baricêntricas e composição do PNG na textura de pele em multiply (não alpha simples), com escala/rotação/opacidade; assim a mesma tinta perde contraste em pele escura, como na pele real. Assim a tatuagem acompanha o corpo quando os sliders mudam. Validada no spike (PR #3).
 
 ## Persistência

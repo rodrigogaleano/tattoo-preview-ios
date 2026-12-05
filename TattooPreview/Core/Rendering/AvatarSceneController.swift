@@ -17,8 +17,7 @@ nonisolated enum TattooTextureQuality: Hashable {
 final class AvatarSceneController {
     let root = Entity()
 
-    private static let cameraDistance: Float = 2.6
-
+    private let camera = PerspectiveCamera()
     private var body: Entity?
     private var bodyMesh: DeformableMesh?
     private var hitTester: MeshHitTester?
@@ -27,7 +26,8 @@ final class AvatarSceneController {
     private var textures: [TattooTextureQuality: TextureResource] = [:]
 
     init() {
-        addCamera()
+        root.addChild(camera)
+        apply(CameraOrbit())
         addLights()
     }
 
@@ -50,6 +50,10 @@ final class AvatarSceneController {
         configuration = newConfiguration
         if old.weight != newConfiguration.weight { applyWeight() }
         if old.skinTone != newConfiguration.skinTone { applyMaterial() }
+    }
+
+    func apply(_ orbit: CameraOrbit) {
+        camera.look(at: .zero, from: orbit.position, relativeTo: root)
     }
 
     func hitTest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> MeshHit? {
@@ -93,12 +97,6 @@ final class AvatarSceneController {
             Self.apply(weights: blendShapeWeights, to: body)
         }
         hitTester = nil
-    }
-
-    private func addCamera() {
-        let camera = PerspectiveCamera()
-        camera.position = [0, 0, Self.cameraDistance]
-        root.addChild(camera)
     }
 
     private func addLights() {
