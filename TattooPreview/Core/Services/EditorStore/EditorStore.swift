@@ -9,6 +9,21 @@ nonisolated struct EditorState: Equatable, Codable {
 nonisolated struct SavedTattoo: Equatable, Codable {
     let id: UUID
     var placement: TattooPlacement
+    var isExisting = false
+}
+
+extension SavedTattoo {
+    private enum CodingKeys: String, CodingKey {
+        case id, placement, isExisting
+    }
+
+    /// Saves anteriores a `isExisting` não têm a chave: viram tatuagens novas.
+    nonisolated init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        placement = try container.decode(TattooPlacement.self, forKey: .placement)
+        isExisting = try container.decodeIfPresent(Bool.self, forKey: .isExisting) ?? false
+    }
 }
 
 /// O que estava salvo. Arquivo ausente ou corrompido some do resultado: o editor abre sem ele.

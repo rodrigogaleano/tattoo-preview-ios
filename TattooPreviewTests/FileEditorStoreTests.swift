@@ -13,11 +13,21 @@ struct FileEditorStoreTests {
     )
     private let second = SavedTattoo(
         id: UUID(),
-        placement: TattooPlacement(uv: [0.6, 0.3], uvUnitsPerMeter: 0.5, width: 0.05, rotation: 0, opacity: 1)
+        placement: TattooPlacement(uv: [0.6, 0.3], uvUnitsPerMeter: 0.5, width: 0.05, rotation: 0, opacity: 1),
+        isExisting: true
     )
 
     private var state: EditorState {
         EditorState(avatar: AvatarConfiguration(weight: 0.4, skinTone: .typeV), tattoos: [first, second])
+    }
+
+    @Test func tattooSavedBeforeExistingFlagLoadsAsNew() throws {
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(second)) as? [String: Any])
+        json["isExisting"] = nil
+
+        let decoded = try JSONDecoder().decode(SavedTattoo.self, from: JSONSerialization.data(withJSONObject: json))
+
+        #expect(decoded == SavedTattoo(id: second.id, placement: second.placement))
     }
 
     @Test func emptyDirectoryLoadsNothing() {

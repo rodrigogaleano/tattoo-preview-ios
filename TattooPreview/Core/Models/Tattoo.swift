@@ -7,11 +7,14 @@ nonisolated struct Tattoo: Identifiable, Equatable {
     let id: UUID
     var artwork: TattooArtwork
     var placement: TattooPlacement
+    /// Tatuagem que o usuário já tem no corpo: fica travada e não pode ser editada nem removida.
+    var isExisting: Bool
 
-    init(id: UUID = UUID(), artwork: TattooArtwork, placement: TattooPlacement) {
+    init(id: UUID = UUID(), artwork: TattooArtwork, placement: TattooPlacement, isExisting: Bool = false) {
         self.id = id
         self.artwork = artwork
         self.placement = placement
+        self.isExisting = isExisting
     }
 
     /// Tamanho em UV, com a proporção da arte.

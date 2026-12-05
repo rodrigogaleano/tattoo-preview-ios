@@ -8,7 +8,8 @@ struct EditorViewModelPersistenceTests {
     private let avatar = AvatarConfiguration(weight: -0.5, skinTone: .typeVI)
     private let saved = SavedTattoo(
         id: UUID(),
-        placement: TattooPlacement(uv: [0.4, 0.5], uvUnitsPerMeter: 0.5, width: 0.1, rotation: 0.3, opacity: 0.6)
+        placement: TattooPlacement(uv: [0.4, 0.5], uvUnitsPerMeter: 0.5, width: 0.1, rotation: 0.3, opacity: 0.6),
+        isExisting: true
     )
 
     private func addTattoo(to viewModel: EditorViewModel, at uv: SIMD2<Float> = [0.3, 0.6]) async {
@@ -29,6 +30,7 @@ struct EditorViewModelPersistenceTests {
         #expect(viewModel.tattoos.first?.id == saved.id)
         #expect(viewModel.tattoos.first?.placement == saved.placement)
         #expect(viewModel.tattoos.first?.artwork.image.width == 8)
+        #expect(viewModel.tattoos.first?.isExisting == true)
         #expect(!viewModel.isEditingTattoo)
     }
 
@@ -123,5 +125,15 @@ struct EditorViewModelPersistenceTests {
 
         #expect(viewModel.tattoos.count == 1)
         #expect(!viewModel.isShowingImportError)
+    }
+
+    @Test func markingAsExistingSavesState() async throws {
+        let store = InMemoryEditorStore()
+        let viewModel = EditorViewModel(store: store)
+        await addTattoo(to: viewModel)
+
+        viewModel.isSelectedTattooExisting = true
+
+        #expect(store.stored.state?.tattoos.first?.isExisting == true)
     }
 }
