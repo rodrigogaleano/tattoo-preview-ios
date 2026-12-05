@@ -58,6 +58,17 @@ final class EditorViewModel {
         dragOffset != nil
     }
 
+    /// Marcar como "já tenho" trava a tatuagem: gestos, opacidade e remoção deixam de agir sobre ela.
+    var isSelectedTattooExisting: Bool {
+        get { selectedTattoo?.isExisting ?? false }
+        set {
+            guard let index = selectedIndex, tattoos[index].isExisting != newValue else { return }
+            tattoos[index].isExisting = newValue
+            resetGestures()
+            saveState()
+        }
+    }
+
     var tattooOpacity: Float {
         get { selectedTattoo?.placement.opacity ?? Self.defaultTattooOpacity }
         set { updateSelected { $0.opacity = newValue.clamped(to: TattooPlacement.opacityRange) } }
@@ -67,9 +78,14 @@ final class EditorViewModel {
         tattoos.firstIndex { $0.id == selectedTattooID }
     }
 
+    /// A selecionada, se não estiver travada.
+    private var editableTattoo: Tattoo? {
+        selectedTattoo.flatMap { $0.isExisting ? nil : $0 }
+    }
+
     /// Falha ao salvar não interrompe o uso: na pior hipótese o app reabre como antes.
     func saveState() {
-        let saved = tattoos.map { SavedTattoo(id: $0.id, placement: $0.placement) }
+        let saved = tattoos.map { SavedTattoo(id: $0.id, placement: $0.placement, isExisting: $0.isExisting) }
         do {
             try store.saveState(EditorState(avatar: avatar, tattoos: saved))
         } catch {
@@ -125,7 +141,7 @@ final class EditorViewModel {
     /// `start` é onde o dedo encostou. O offset sai dali, e não da primeira amostra processada,
     /// que pode chegar atrasada e faria a tatuagem andar menos que o dedo.
     func dragTattoo(from start: SIMD2<Float>?, to uv: SIMD2<Float>, uvUnitsPerMeter: Float) {
-        guard transformBase == nil, let current = selectedTattoo?.placement else { return }
+        guard transformBase == nil, let current = editableTattoo?.placement else { return }
         guard let offset = dragOffset ?? start.map({ current.uv - $0 }) else { return }
         dragOffset = offset
         updateSelected {
@@ -141,7 +157,7 @@ final class EditorViewModel {
     /// `magnification` e `rotation` são acumulados desde o início do gesto.
     /// A rotação da tela (horária) vira anti-horária no UV, por isso o sinal invertido.
     func transformTattoo(magnification: Float, rotation: Float) {
-        guard let base = transformBase ?? selectedTattoo?.placement else { return }
+        guard let base = transformBase ?? editableTattoo?.placement else { return }
         transformBase = base
         dragOffset = nil
         updateSelected {
@@ -155,11 +171,11 @@ final class EditorViewModel {
     }
 
     func opacityEditingChanged(_ isEditing: Bool) {
-        isAdjustingOpacity = isEditing
+        isAdjustingOpacity = isEditing && editableTattoo != nil
     }
 
     func removeSelectedTattoo() {
-        guard let id = selectedTattooID else { return }
+        guard let id = editableTattoo?.id else { return }
         tattoos.removeAll { $0.id == id }
         do {
             try store.deleteArtwork(id: id)
@@ -198,7 +214,7 @@ final class EditorViewModel {
     }
 
     private func updateSelected(_ change: (inout TattooPlacement) -> Void) {
-        guard let index = selectedIndex else { return }
+        guard let index = selectedIndex, !tattoos[index].isExisting else { return }
         change(&tattoos[index].placement)
     }
 
@@ -211,7 +227,12 @@ final class EditorViewModel {
             guard let png = stored.artworks[saved.id], let image = try? TattooImageDecoder.decode(png) else {
                 return nil
             }
-            return Tattoo(id: saved.id, artwork: TattooArtwork(image: image), placement: saved.placement)
+            return Tattoo(
+                id: saved.id,
+                artwork: TattooArtwork(image: image),
+                placement: saved.placement,
+                isExisting: saved.isExisting
+            )
         }
     }
 

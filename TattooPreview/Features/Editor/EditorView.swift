@@ -76,6 +76,7 @@ struct EditorView: View {
             if viewModel.avatarState == .loaded {
                 if viewModel.isEditingTattoo {
                     TattooEditingPanel(
+                        isExisting: $viewModel.isSelectedTattooExisting,
                         opacity: $viewModel.tattooOpacity,
                         onOpacityEditingChanged: viewModel.opacityEditingChanged,
                         onRemove: viewModel.removeSelectedTattoo,
@@ -141,6 +142,8 @@ struct EditorView: View {
     private var hint: String? {
         if viewModel.isAwaitingPlacement {
             "Toque no corpo para posicionar a tatuagem"
+        } else if viewModel.isSelectedTattooExisting {
+            "Tatuagem que você já tem: fica travada no corpo"
         } else if viewModel.isEditingTattoo {
             "Arraste para mover, use dois dedos para girar e redimensionar"
         } else {
