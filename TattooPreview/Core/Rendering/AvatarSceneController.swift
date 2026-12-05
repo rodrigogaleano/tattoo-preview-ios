@@ -2,17 +2,29 @@ import Foundation
 import RealityKit
 import UIKit
 
+nonisolated enum TattooTextureQuality: Hashable {
+    case preview
+    case full
+
+    var size: Int {
+        switch self {
+        case .preview: 1024
+        case .full: 2048
+        }
+    }
+}
+
 final class AvatarSceneController {
     let root = Entity()
 
     private static let cameraDistance: Float = 2.6
-    private static let skinTextureSize = 2048
 
     private var body: Entity?
     private var bodyMesh: DeformableMesh?
     private var hitTester: MeshHitTester?
     private var configuration = AvatarConfiguration()
     private var skinTexture: TextureResource?
+    private var textures: [TattooTextureQuality: TextureResource] = [:]
 
     init() {
         addCamera()
@@ -47,21 +59,24 @@ final class AvatarSceneController {
         return hitTester?.hit(origin: origin, direction: direction)
     }
 
-    func applyTattoo(_ tattoo: CGImage?, placement: TattooPlacement?) throws {
+    /// Durante um gesto use `.preview`: compor e enviar 2048² a cada quadro trava o gesto.
+    func applyTattoo(_ tattoo: CGImage?, placement: TattooPlacement?, quality: TattooTextureQuality) throws {
         guard let tattoo, let placement else {
             skinTexture = nil
             applyMaterial()
             return
         }
-        guard let image = TattooCompositor.compose(tattoo: tattoo, placement: placement, size: Self.skinTextureSize)
+        guard let image = TattooCompositor.compose(tattoo: tattoo, placement: placement, size: quality.size)
         else { return }
 
+        // Uma textura por qualidade: `replace` reaproveita a memória só com o mesmo tamanho.
         let options = TextureResource.CreateOptions(semantic: .color)
-        if let skinTexture {
-            try skinTexture.replace(withImage: image, options: options)
+        if let texture = textures[quality] {
+            try texture.replace(withImage: image, options: options)
         } else {
-            skinTexture = try TextureResource(image: image, options: options)
+            textures[quality] = try TextureResource(image: image, options: options)
         }
+        skinTexture = textures[quality]
         applyMaterial()
     }
 

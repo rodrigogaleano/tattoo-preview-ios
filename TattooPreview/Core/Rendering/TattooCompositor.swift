@@ -20,7 +20,7 @@ nonisolated enum TattooCompositor {
         context.fill(CGRect(x: 0, y: 0, width: extent, height: extent))
 
         // CGContext tem origem embaixo à esquerda, igual ao UV do USD: sem inverter V.
-        let width = CGFloat(placement.size) * extent
+        let width = CGFloat(placement.uvWidth) * extent
         let height = width * CGFloat(tattoo.height) / CGFloat(tattoo.width)
         context.translateBy(x: CGFloat(placement.uv.x) * extent, y: CGFloat(placement.uv.y) * extent)
         context.rotate(by: CGFloat(placement.rotation))

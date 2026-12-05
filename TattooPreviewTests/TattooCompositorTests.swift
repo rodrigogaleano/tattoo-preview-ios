@@ -25,7 +25,7 @@ struct TattooCompositorTests {
     }
 
     private func compose(uv: SIMD2<Float>, opacity: Float = 1) throws -> CGImage {
-        let placement = TattooPlacement(uv: uv, size: 0.25, rotation: 0, opacity: opacity)
+        let placement = TattooPlacement(uv: uv, uvUnitsPerMeter: 2.5, width: 0.1, rotation: 0, opacity: opacity)
         return try #require(TattooCompositor.compose(tattoo: try blackSquare(), placement: placement, size: size))
     }
 

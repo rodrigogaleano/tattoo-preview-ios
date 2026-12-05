@@ -14,6 +14,12 @@ struct EditorViewModelTests {
         return viewModel
     }
 
+    private func placedViewModel() async throws -> EditorViewModel {
+        let viewModel = try await importedViewModel()
+        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        return viewModel
+    }
+
     @Test func startsLoading() {
         let viewModel = EditorViewModel()
 
@@ -75,23 +81,129 @@ struct EditorViewModelTests {
         #expect(viewModel.placement == nil)
     }
 
-    @Test func placeTattooUsesDefaultWidthInUVUnits() async throws {
+    @Test func placingUsesDefaultsAndStartsEditing() async throws {
         let viewModel = try await importedViewModel()
 
         viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
 
         #expect(viewModel.placement == TattooPlacement(
             uv: [0.3, 0.6],
-            size: EditorViewModel.defaultTattooWidth * 0.5,
+            uvUnitsPerMeter: 0.5,
+            width: EditorViewModel.defaultTattooWidth,
             rotation: 0,
             opacity: EditorViewModel.defaultTattooOpacity
         ))
         #expect(!viewModel.isAwaitingPlacement)
+        #expect(viewModel.isEditingTattoo)
+    }
+
+    @Test func tapOutsideEditingDoesNotMoveTattoo() async throws {
+        let viewModel = try await placedViewModel()
+        viewModel.endEditing()
+
+        viewModel.placeTattoo(at: [0.9, 0.9], uvUnitsPerMeter: 1)
+
+        #expect(viewModel.placement?.uv == [0.3, 0.6])
+        #expect(!viewModel.canPlaceByTap)
+    }
+
+    @Test func dragKeepsOffsetBetweenFingerAndCenter() async throws {
+        let viewModel = try await placedViewModel()
+
+        // A primeira amostra processada já chega longe do toque inicial.
+        viewModel.dragTattoo(from: [0.32, 0.6], to: [0.37, 0.65], uvUnitsPerMeter: 0.6)
+
+        var placement = try #require(viewModel.placement)
+        #expect(abs(placement.uv.x - 0.35) < 1e-5)
+        #expect(abs(placement.uv.y - 0.65) < 1e-5)
+        #expect(viewModel.isDraggingTattoo)
+
+        viewModel.dragTattoo(from: nil, to: [0.42, 0.7], uvUnitsPerMeter: 0.8)
+
+        placement = try #require(viewModel.placement)
+        #expect(abs(placement.uv.x - 0.4) < 1e-5)
+        #expect(abs(placement.uv.y - 0.7) < 1e-5)
+        #expect(placement.uvUnitsPerMeter == 0.8)
+        #expect(placement.width == EditorViewModel.defaultTattooWidth)
+        #expect(viewModel.isInteracting)
+
+        viewModel.endDrag()
+
+        #expect(!viewModel.isInteracting)
+    }
+
+    @Test func dragOutsideEditingIsIgnored() async throws {
+        let viewModel = try await placedViewModel()
+        viewModel.endEditing()
+
+        viewModel.dragTattoo(from: [0.3, 0.6], to: [0.5, 0.5], uvUnitsPerMeter: 0.5)
+
+        #expect(viewModel.placement?.uv == [0.3, 0.6])
+        #expect(!viewModel.isInteracting)
+    }
+
+    @Test func dragStartingOffTheBodyIsIgnored() async throws {
+        let viewModel = try await placedViewModel()
+
+        viewModel.dragTattoo(from: nil, to: [0.5, 0.5], uvUnitsPerMeter: 0.5)
+
+        #expect(viewModel.placement?.uv == [0.3, 0.6])
+        #expect(!viewModel.isDraggingTattoo)
+    }
+
+    @Test func transformScalesAndRotatesFromGestureStart() async throws {
+        let viewModel = try await placedViewModel()
+
+        viewModel.transformTattoo(magnification: 1.5, rotation: 0.2)
+        viewModel.transformTattoo(magnification: 2, rotation: 0.5)
+
+        let placement = try #require(viewModel.placement)
+        #expect(abs(placement.width - EditorViewModel.defaultTattooWidth * 2) < 1e-5)
+        #expect(abs(placement.rotation - -0.5) < 1e-5)
+        #expect(viewModel.isInteracting)
+
+        viewModel.endTransform()
+        viewModel.transformTattoo(magnification: 0.5, rotation: 0)
+
+        #expect(abs((viewModel.placement?.width ?? 0) - EditorViewModel.defaultTattooWidth) < 1e-5)
+    }
+
+    @Test func widthIsClamped() async throws {
+        let viewModel = try await placedViewModel()
+
+        viewModel.transformTattoo(magnification: 100, rotation: 0)
+        #expect(viewModel.placement?.width == TattooPlacement.widthRange.upperBound)
+
+        viewModel.transformTattoo(magnification: 0.001, rotation: 0)
+        #expect(viewModel.placement?.width == TattooPlacement.widthRange.lowerBound)
+    }
+
+    @Test func opacityIsClampedAndMarksInteraction() async throws {
+        let viewModel = try await placedViewModel()
+
+        viewModel.opacityEditingChanged(true)
+        viewModel.tattooOpacity = 0
+
+        #expect(viewModel.placement?.opacity == TattooPlacement.opacityRange.lowerBound)
+        #expect(viewModel.isInteracting)
+
+        viewModel.opacityEditingChanged(false)
+
+        #expect(!viewModel.isInteracting)
+    }
+
+    @Test func endEditingStopsGestures() async throws {
+        let viewModel = try await placedViewModel()
+        viewModel.transformTattoo(magnification: 2, rotation: 0)
+
+        viewModel.endEditing()
+
+        #expect(!viewModel.isEditingTattoo)
+        #expect(!viewModel.isInteracting)
     }
 
     @Test func replacingArtworkKeepsPlacement() async throws {
-        let viewModel = try await importedViewModel()
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+        let viewModel = try await placedViewModel()
         let placement = viewModel.placement
         let previous = viewModel.artwork
 
@@ -102,13 +214,13 @@ struct EditorViewModelTests {
         #expect(viewModel.placement == placement)
     }
 
-    @Test func removeTattooClearsArtworkAndPlacement() async throws {
-        let viewModel = try await importedViewModel()
-        viewModel.placeTattoo(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
+    @Test func removeTattooClearsEverything() async throws {
+        let viewModel = try await placedViewModel()
 
         viewModel.removeTattoo()
 
         #expect(viewModel.artwork == nil)
         #expect(viewModel.placement == nil)
+        #expect(!viewModel.isEditingTattoo)
     }
 }
