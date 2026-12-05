@@ -156,6 +156,9 @@ struct EditorView: View {
             Button("Corpo", systemImage: "figure") {
                 viewModel.isAdjustingAvatar = true
             }
+            // Nome longo de plano é o que encolhe, não os outros botões.
+            PlanMenu(viewModel: viewModel)
+                .layoutPriority(-1)
             Menu {
                 Button("Fotos", systemImage: "photo.on.rectangle") { isPickingPhoto = true }
                 Button("Arquivos", systemImage: "folder") { isImportingFile = true }

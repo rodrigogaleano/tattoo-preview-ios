@@ -14,8 +14,7 @@ final class EditorViewModel {
     private static let logger = Logger(subsystem: "com.rodrigogaleano.TattooPreview", category: "Editor")
 
     private(set) var avatarState: AvatarLoadState = .loading
-    /// Em ordem de desenho: as últimas ficam por cima.
-    private(set) var tattoos: [Tattoo] = []
+    private(set) var board = TattooBoard()
     /// Arte importada que espera um toque no corpo para virar tatuagem.
     private(set) var pendingArtwork: TattooArtwork?
     /// Tatuagem em edição: a câmera fica parada e os gestos agem sobre ela.
@@ -37,6 +36,11 @@ final class EditorViewModel {
         restore()
     }
 
+    /// As que estão no corpo agora: as que o usuário já tem mais as novas do plano atual.
+    var tattoos: [Tattoo] {
+        board.visibleTattoos
+    }
+
     var isAwaitingPlacement: Bool {
         pendingArtwork != nil
     }
@@ -46,7 +50,7 @@ final class EditorViewModel {
     }
 
     var selectedTattoo: Tattoo? {
-        selectedIndex.map { tattoos[$0] }
+        selectedTattooID.flatMap(board.tattoo)
     }
 
     /// Gesto em andamento: a cena pode usar uma textura mais leve até o fim.
@@ -62,8 +66,8 @@ final class EditorViewModel {
     var isSelectedTattooExisting: Bool {
         get { selectedTattoo?.isExisting ?? false }
         set {
-            guard let index = selectedIndex, tattoos[index].isExisting != newValue else { return }
-            tattoos[index].isExisting = newValue
+            guard let tattoo = selectedTattoo, tattoo.isExisting != newValue else { return }
+            board.setExisting(tattoo.id, newValue)
             resetGestures()
             saveState()
         }
@@ -74,10 +78,6 @@ final class EditorViewModel {
         set { updateSelected { $0.opacity = newValue.clamped(to: TattooPlacement.opacityRange) } }
     }
 
-    private var selectedIndex: Int? {
-        tattoos.firstIndex { $0.id == selectedTattooID }
-    }
-
     /// A selecionada, se não estiver travada.
     private var editableTattoo: Tattoo? {
         selectedTattoo.flatMap { $0.isExisting ? nil : $0 }
@@ -85,9 +85,17 @@ final class EditorViewModel {
 
     /// Falha ao salvar não interrompe o uso: na pior hipótese o app reabre como antes.
     func saveState() {
-        let saved = tattoos.map { SavedTattoo(id: $0.id, placement: $0.placement, isExisting: $0.isExisting) }
+        let saved = board.tattoos.map {
+            SavedTattoo(id: $0.id, placement: $0.placement, isExisting: $0.isExisting, planID: $0.planID)
+        }
+        let state = EditorState(
+            avatar: avatar,
+            tattoos: saved,
+            plans: board.plans,
+            currentPlanID: board.currentPlanID
+        )
         do {
-            try store.saveState(EditorState(avatar: avatar, tattoos: saved))
+            try store.saveState(state)
         } catch {
             Self.logger.error("Falha ao salvar o estado: \(error)")
         }
@@ -176,12 +184,8 @@ final class EditorViewModel {
 
     func removeSelectedTattoo() {
         guard let id = editableTattoo?.id else { return }
-        tattoos.removeAll { $0.id == id }
-        do {
-            try store.deleteArtwork(id: id)
-        } catch {
-            Self.logger.error("Falha ao apagar a arte: \(error)")
-        }
+        board.remove(id)
+        deleteArtwork(id: id)
         endEditing()
     }
 
@@ -194,7 +198,7 @@ final class EditorViewModel {
             opacity: Self.defaultTattooOpacity
         ))
         pendingArtwork = nil
-        tattoos.append(tattoo)
+        board.add(tattoo)
         saveArtwork(of: tattoo)
         select(tattoo.id)
     }
@@ -214,8 +218,8 @@ final class EditorViewModel {
     }
 
     private func updateSelected(_ change: (inout TattooPlacement) -> Void) {
-        guard let index = selectedIndex, !tattoos[index].isExisting else { return }
-        change(&tattoos[index].placement)
+        guard let id = editableTattoo?.id else { return }
+        board.update(id) { change(&$0.placement) }
     }
 
     /// Tatuagem cuja arte não pode ser lida é descartada.
@@ -223,7 +227,7 @@ final class EditorViewModel {
         let stored = store.load()
         guard let state = stored.state else { return }
         avatar = state.avatar
-        tattoos = state.tattoos.compactMap { saved in
+        let tattoos = state.tattoos.compactMap { saved -> Tattoo? in
             guard let png = stored.artworks[saved.id], let image = try? TattooImageDecoder.decode(png) else {
                 return nil
             }
@@ -231,9 +235,11 @@ final class EditorViewModel {
                 id: saved.id,
                 artwork: TattooArtwork(image: image),
                 placement: saved.placement,
-                isExisting: saved.isExisting
+                isExisting: saved.isExisting,
+                planID: saved.planID
             )
         }
+        board = TattooBoard(tattoos: tattoos, plans: state.plans, currentPlanID: state.currentPlanID)
     }
 
     /// Salva a arte já reduzida, não o arquivo original importado.
@@ -244,6 +250,63 @@ final class EditorViewModel {
         } catch {
             Self.logger.error("Falha ao salvar a arte: \(error)")
         }
+    }
+
+    private func deleteArtwork(id: UUID) {
+        do {
+            try store.deleteArtwork(id: id)
+        } catch {
+            Self.logger.error("Falha ao apagar a arte: \(error)")
+        }
+    }
+}
+
+// MARK: - Planos
+
+/// Trocar, criar, duplicar ou apagar plano encerra a edição e salva na hora.
+extension EditorViewModel {
+    var plans: [TattooPlan] {
+        board.plans
+    }
+
+    var currentPlan: TattooPlan {
+        board.currentPlan
+    }
+
+    var canRemovePlan: Bool {
+        board.plans.count > 1
+    }
+
+    func selectPlan(_ id: UUID) {
+        guard id != board.currentPlanID else { return }
+        changePlans { $0.selectPlan(id) }
+    }
+
+    func addPlan() {
+        changePlans { $0.addPlan() }
+    }
+
+    func renamePlan(_ id: UUID, to name: String) {
+        changePlans { $0.renamePlan(id, to: name) }
+    }
+
+    func duplicateCurrentPlan() {
+        var copies: [Tattoo] = []
+        changePlans { copies = $0.duplicateCurrentPlan() }
+        copies.forEach(saveArtwork)
+    }
+
+    func removeCurrentPlan() {
+        var removed: [UUID] = []
+        changePlans { removed = $0.removeCurrentPlan() }
+        removed.forEach { deleteArtwork(id: $0) }
+    }
+
+    private func changePlans(_ change: (inout TattooBoard) -> Void) {
+        selectedTattooID = nil
+        resetGestures()
+        change(&board)
+        saveState()
     }
 }
 
