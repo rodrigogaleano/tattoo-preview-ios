@@ -47,8 +47,8 @@ final class AvatarSceneController {
         return hitTester?.hit(origin: origin, direction: direction)
     }
 
-    func applyTattoo(_ tattoo: CGImage, placement: TattooPlacement?) throws {
-        guard let placement else {
+    func applyTattoo(_ tattoo: CGImage?, placement: TattooPlacement?) throws {
+        guard let tattoo, let placement else {
             skinTexture = nil
             applyMaterial()
             return
