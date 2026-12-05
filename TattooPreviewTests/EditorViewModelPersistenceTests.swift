@@ -66,7 +66,9 @@ struct EditorViewModelPersistenceTests {
         let png = try #require(store.stored.artworks[tattoo.id])
         let image = try TattooImageDecoder.decode(png, maxPixelSize: 4096)
         #expect(image.width == TattooImageDecoder.maxPixelSize)
-        #expect(store.stored.state?.tattoos == [SavedTattoo(id: tattoo.id, placement: tattoo.placement)])
+        #expect(store.stored.state?.tattoos == [
+            SavedTattoo(id: tattoo.id, placement: tattoo.placement, planID: viewModel.currentPlan.id)
+        ])
     }
 
     @Test func endEditingSavesEdits() async throws {
@@ -102,7 +104,12 @@ struct EditorViewModelPersistenceTests {
 
         viewModel.saveState()
 
-        #expect(store.stored.state == EditorState(avatar: avatar, tattoos: []))
+        #expect(store.stored.state == EditorState(
+            avatar: avatar,
+            tattoos: [],
+            plans: viewModel.plans,
+            currentPlanID: viewModel.currentPlan.id
+        ))
     }
 
     @Test func removingDeletesSavedTattoo() async throws {
