@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct ExistingTattooTests {
     private func placedViewModel() async throws -> EditorViewModel {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         let data = try TestImages.png(width: 8, height: 8)
         await viewModel.importAndPick { data }
         viewModel.tapBody(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)

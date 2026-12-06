@@ -13,7 +13,10 @@ struct TattooPreviewApp: App {
 
     var body: some Scene {
         WindowGroup {
-            EditorView(viewModel: EditorViewModel(store: dependencies.editorStore))
+            EditorView(viewModel: EditorViewModel(
+                store: dependencies.editorStore,
+                backgroundRemover: dependencies.backgroundRemover
+            ))
                 .environment(\.appDependencies, dependencies)
         }
     }

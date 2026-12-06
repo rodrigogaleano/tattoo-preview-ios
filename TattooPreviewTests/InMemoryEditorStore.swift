@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import TattooPreview
 
@@ -35,5 +36,21 @@ final class InMemoryEditorStore: EditorStore {
     func deleteArtwork(id: UUID) throws {
         if failsOnSave { throw SaveFailure() }
         stored.artworks[id] = nil
+    }
+}
+
+/// Devolve a arte como veio: os testes do editor não dependem do Vision.
+struct KeepBackground: ArtworkBackgroundRemover {
+    func removingBackground(from image: CGImage) async -> CGImage {
+        image
+    }
+}
+
+/// Troca qualquer arte por uma imagem fixa, para ver que a importação usa o recorte.
+struct ReplaceBackground: ArtworkBackgroundRemover {
+    let result: CGImage
+
+    func removingBackground(from image: CGImage) async -> CGImage {
+        result
     }
 }
