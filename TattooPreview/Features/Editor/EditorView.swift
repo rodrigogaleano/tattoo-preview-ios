@@ -18,6 +18,12 @@ struct EditorView: View {
         }
     }
 
+    private struct SharedPlanImage {
+        let image: UIImage
+        let file: URL
+        let planName: String
+    }
+
     private typealias Ray = (origin: SIMD3<Float>, direction: SIMD3<Float>)
 
     /// O que um arraste faz, decidido onde o dedo encosta: sobre a tatuagem selecionada
@@ -38,6 +44,7 @@ struct EditorView: View {
     @State private var photoSelection: PhotosPickerItem?
     @State private var isPickingPhoto = false
     @State private var isImportingFile = false
+    @State private var sharedImage: SharedPlanImage?
 
     init(viewModel: EditorViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -108,6 +115,11 @@ struct EditorView: View {
                 .presentationDetents([.medium])
                 .presentationBackgroundInteraction(.enabled)
         }
+        .sheet(isPresented: isSharing) {
+            if let sharedImage {
+                PlanImagePreview(image: sharedImage.image, file: sharedImage.file, planName: sharedImage.planName)
+            }
+        }
         .photosPicker(isPresented: $isPickingPhoto, selection: $photoSelection, matching: .images)
         .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.image]) { result in
             importFile(result)
@@ -169,7 +181,7 @@ struct EditorView: View {
                 viewModel.isAdjustingAvatar = true
             }
             // Nome longo de plano é o que encolhe, não os outros botões.
-            PlanMenu(viewModel: viewModel)
+            PlanMenu(viewModel: viewModel, onShare: shareImage)
                 .layoutPriority(-1)
             Menu {
                 Button("Fotos", systemImage: "photo.on.rectangle") { isPickingPhoto = true }
@@ -181,6 +193,25 @@ struct EditorView: View {
         }
         .buttonStyle(.bordered)
         .padding()
+    }
+
+    private var isSharing: Binding<Bool> {
+        Binding(get: { sharedImage != nil }, set: { if !$0 { sharedImage = nil } })
+    }
+
+    /// Corpo de frente e de costas com o plano atual. Se a imagem não puder ser gerada ou gravada,
+    /// não há o que o usuário fazer: o menu só não abre a prévia.
+    private func shareImage() {
+        let planName = viewModel.currentPlan.name
+        Task {
+            guard let image = try? await AvatarSnapshotRenderer.frontAndBack(
+                of: sceneController.root,
+                background: UIColor.systemBackground.cgColor
+            ), let png = image.pngData() else { return }
+            let file = URL.temporaryDirectory.appending(path: "\(planName).png")
+            guard (try? png.write(to: file)) != nil else { return }
+            sharedImage = SharedPlanImage(image: image, file: file, planName: planName)
+        }
     }
 
     /// Uma falha de textura não tem o que o usuário fazer: a cena só fica sem o desenho novo.
