@@ -309,5 +309,8 @@ extension EditorView {
 }
 
 #Preview {
-    EditorView(viewModel: EditorViewModel(store: AppDependencies.preview.editorStore))
+    EditorView(viewModel: EditorViewModel(
+        store: AppDependencies.preview.editorStore,
+        backgroundRemover: AppDependencies.preview.backgroundRemover
+    ))
 }

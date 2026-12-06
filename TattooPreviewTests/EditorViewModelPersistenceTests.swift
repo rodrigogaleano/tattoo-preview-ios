@@ -23,7 +23,7 @@ struct EditorViewModelPersistenceTests {
             artworks: [saved.id: try TestImages.png(width: 8, height: 4)]
         ))
 
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         #expect(viewModel.avatar == avatar)
         #expect(viewModel.tattoos.count == 1)
@@ -40,7 +40,7 @@ struct EditorViewModelPersistenceTests {
             artworks: [saved.id: Data("not an image".utf8)]
         ))
 
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         #expect(viewModel.avatar == avatar)
         #expect(viewModel.tattoos.isEmpty)
@@ -48,7 +48,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func pendingArtworkIsNotATattooYet() async {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         await viewModel.importAndPick { try TestImages.png(width: 8, height: 8) }
 
@@ -58,7 +58,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func placingSavesReducedArtworkAndState() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         await viewModel.importAndPick { try TestImages.png(width: 2048, height: 1024) }
         viewModel.tapBody(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
@@ -74,7 +74,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func endEditingSavesEdits() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
         viewModel.transformTattoo(magnification: 2, rotation: 0)
         viewModel.endTransform()
@@ -87,7 +87,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func switchingSelectionSavesEdits() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel, at: [0.3, 0.6])
         await addTattoo(to: viewModel, at: [0.7, 0.2])
         viewModel.transformTattoo(magnification: 2, rotation: 0)
@@ -100,7 +100,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func saveStateStoresAvatar() {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         viewModel.avatar = avatar
 
         viewModel.saveState()
@@ -115,7 +115,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func removingDeletesSavedTattoo() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
 
         viewModel.removeSelectedTattoo()
@@ -127,7 +127,7 @@ struct EditorViewModelPersistenceTests {
     @Test func saveFailureKeepsEditing() async {
         let store = InMemoryEditorStore()
         store.failsOnSave = true
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         await addTattoo(to: viewModel)
 
@@ -137,7 +137,7 @@ struct EditorViewModelPersistenceTests {
 
     @Test func markingAsExistingSavesState() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
 
         viewModel.isSelectedTattooExisting = true

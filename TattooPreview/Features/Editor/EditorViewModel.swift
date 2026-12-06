@@ -32,10 +32,12 @@ final class EditorViewModel {
     private var transformBase: TattooPlacement?
     private var isAdjustingOpacity = false
     private let store: any EditorStore
+    private let backgroundRemover: any ArtworkBackgroundRemover
 
     /// Já começa no último estado salvo, antes da view aparecer.
-    init(store: any EditorStore) {
+    init(store: any EditorStore, backgroundRemover: any ArtworkBackgroundRemover) {
         self.store = store
+        self.backgroundRemover = backgroundRemover
         restore()
     }
 
@@ -310,12 +312,13 @@ extension EditorViewModel {
 // MARK: - Biblioteca
 
 extension EditorViewModel {
-    /// Cada imagem que abre entra na biblioteca. Se alguma falhar, as outras ficam e o erro aparece.
+    /// Cada imagem que abre entra na biblioteca, já sem fundo. Se alguma falhar, as outras ficam e o erro aparece.
     func importArtworks(_ loaders: [() async throws -> Data]) async {
         var hasFailure = false
         for load in loaders {
             do {
-                let image = try TattooImageDecoder.decode(try await load())
+                let decoded = try TattooImageDecoder.decode(try await load())
+                let image = await backgroundRemover.removingBackground(from: decoded)
                 let item = LibraryArtwork(artwork: TattooArtwork(image: image))
                 library.append(item)
                 saveArtwork(item.artwork, id: item.id)

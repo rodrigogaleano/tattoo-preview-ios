@@ -12,7 +12,7 @@ struct ArtworkLibraryTests {
 
     @Test func importingSeveralAddsAllWithoutPlacing() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         let data = try png()
 
         await viewModel.importArtworks([{ data }, { data }, { data }])
@@ -26,7 +26,7 @@ struct ArtworkLibraryTests {
     }
 
     @Test func failedImageKeepsTheOthersAndShowsError() async throws {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         let data = try png()
 
         await viewModel.importArtworks([{ data }, { throw LoadFailure() }, { Data("not an image".utf8) }, { data }])
@@ -36,7 +36,7 @@ struct ArtworkLibraryTests {
     }
 
     @Test func pickingAwaitsPlacementAndKeepsTheArtworkInTheLibrary() async throws {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         let data = try png()
         await viewModel.importArtworks([{ data }])
         let item = try #require(viewModel.library.first)
@@ -49,7 +49,7 @@ struct ArtworkLibraryTests {
     }
 
     @Test func sameArtworkCanBePlacedTwice() async throws {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         let data = try png()
         await viewModel.importArtworks([{ data }])
         let id = try #require(viewModel.library.first?.id)
@@ -64,7 +64,7 @@ struct ArtworkLibraryTests {
 
     @Test func removingKeepsPlacedTattoos() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         let data = try png()
         await viewModel.importArtworks([{ data }])
         let id = try #require(viewModel.library.first?.id)
@@ -84,10 +84,10 @@ struct ArtworkLibraryTests {
     @Test func libraryIsRestoredInOrder() async throws {
         let store = InMemoryEditorStore()
         let data = try png()
-        let first = EditorViewModel(store: store)
+        let first = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await first.importArtworks([{ data }, { data }])
 
-        let reopened = EditorViewModel(store: store)
+        let reopened = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         #expect(reopened.library.map(\.id) == first.library.map(\.id))
     }
@@ -100,5 +100,21 @@ struct ArtworkLibraryTests {
         let state = try JSONDecoder().decode(EditorState.self, from: JSONSerialization.data(withJSONObject: json))
 
         #expect(state.library.isEmpty)
+    }
+}
+
+@MainActor
+struct ArtworkBackgroundImportTests {
+    @Test func importedArtworkGoesThroughBackgroundRemoval() async throws {
+        let cutout = try TattooImageDecoder.decode(try TestImages.png(width: 4, height: 4))
+        let viewModel = EditorViewModel(
+            store: InMemoryEditorStore(),
+            backgroundRemover: ReplaceBackground(result: cutout)
+        )
+        let data = try TestImages.png(width: 8, height: 8)
+
+        await viewModel.importArtworks([{ data }])
+
+        #expect(viewModel.library.first?.artwork.image === cutout)
     }
 }

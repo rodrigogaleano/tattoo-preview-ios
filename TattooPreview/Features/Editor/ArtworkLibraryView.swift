@@ -133,5 +133,8 @@ struct ArtworkLibraryView: View {
 }
 
 #Preview {
-    ArtworkLibraryView(viewModel: EditorViewModel(store: AppDependencies.preview.editorStore))
+    ArtworkLibraryView(viewModel: EditorViewModel(
+        store: AppDependencies.preview.editorStore,
+        backgroundRemover: AppDependencies.preview.backgroundRemover
+    ))
 }

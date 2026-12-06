@@ -10,7 +10,7 @@ struct EditorViewModelPlanTests {
     }
 
     @Test func newPlanStartsEmptyAndEndsEditing() async {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
 
         viewModel.addPlan()
@@ -22,7 +22,7 @@ struct EditorViewModelPlanTests {
     }
 
     @Test func switchingPlansShowsEachPlansTattoos() async {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
         let planA = viewModel.currentPlan.id
         viewModel.addPlan()
@@ -34,7 +34,7 @@ struct EditorViewModelPlanTests {
     }
 
     @Test func tappingOnlySelectsVisibleTattoos() async {
-        let viewModel = EditorViewModel(store: InMemoryEditorStore())
+        let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
         viewModel.addPlan()
 
@@ -45,7 +45,7 @@ struct EditorViewModelPlanTests {
 
     @Test func duplicatingSavesArtworkForCopies() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
 
         viewModel.duplicateCurrentPlan()
@@ -57,7 +57,7 @@ struct EditorViewModelPlanTests {
 
     @Test func removingPlanDeletesItsArtworks() async {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
         viewModel.addPlan()
         await addTattoo(to: viewModel, at: [0.7, 0.2])
@@ -71,13 +71,13 @@ struct EditorViewModelPlanTests {
 
     @Test func plansAndCurrentPlanAreRestored() async throws {
         let store = InMemoryEditorStore()
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
         await addTattoo(to: viewModel)
         viewModel.addPlan()
         viewModel.renamePlan(viewModel.currentPlan.id, to: "Costas")
         await addTattoo(to: viewModel, at: [0.7, 0.2])
 
-        let restored = EditorViewModel(store: store)
+        let restored = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         #expect(restored.plans.map(\.name) == ["Plano A", "Costas"])
         #expect(restored.currentPlan.name == "Costas")
@@ -97,7 +97,7 @@ struct EditorViewModelPlanTests {
             artworks: [saved.id: try TestImages.png(width: 8, height: 8)]
         ))
 
-        let viewModel = EditorViewModel(store: store)
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
 
         #expect(state.plans.isEmpty)
         #expect(viewModel.plans.map(\.name) == ["Plano A"])

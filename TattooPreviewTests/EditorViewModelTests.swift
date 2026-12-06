@@ -8,7 +8,7 @@ struct EditorViewModelTests {
     private struct LoadFailure: Error {}
 
     private func makeViewModel() -> EditorViewModel {
-        EditorViewModel(store: InMemoryEditorStore())
+        EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
     }
 
     private func importArtwork(into viewModel: EditorViewModel, width: Int = 8, height: Int = 8) async throws {
