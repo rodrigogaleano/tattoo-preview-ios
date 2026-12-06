@@ -1,25 +1,29 @@
 import Foundation
 
-/// Estado salvo do editor. As artes vão em PNGs à parte, um por tatuagem.
+/// Estado salvo do editor. As artes vão em PNGs à parte, um por tatuagem e um por arte da biblioteca.
 nonisolated struct EditorState: Equatable, Codable {
     var avatar: AvatarConfiguration
     var tattoos: [SavedTattoo] = []
     var plans: [TattooPlan] = []
     var currentPlanID: UUID?
+    /// Artes da biblioteca, na ordem em que foram importadas.
+    var library: [UUID] = []
 }
 
 extension EditorState {
     private enum CodingKeys: String, CodingKey {
-        case avatar, tattoos, plans, currentPlanID
+        case avatar, tattoos, plans, currentPlanID, library
     }
 
     /// Saves anteriores aos planos não têm `plans`: o editor cria o primeiro ao abrir.
+    /// Os anteriores à biblioteca não têm `library`: ela começa vazia.
     nonisolated init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         avatar = try container.decode(AvatarConfiguration.self, forKey: .avatar)
         tattoos = try container.decodeIfPresent([SavedTattoo].self, forKey: .tattoos) ?? []
         plans = try container.decodeIfPresent([TattooPlan].self, forKey: .plans) ?? []
         currentPlanID = try container.decodeIfPresent(UUID.self, forKey: .currentPlanID)
+        library = try container.decodeIfPresent([UUID].self, forKey: .library) ?? []
     }
 }
 

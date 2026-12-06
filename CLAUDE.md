@@ -19,6 +19,7 @@ Prioridade em funcionalidades, não em identidade visual. Em ordem:
 1. Várias tatuagens no corpo: tocar numa tatuagem a seleciona para edição.
 2. Marcar tatuagens que o usuário já tem: travadas e presentes em qualquer plano.
 3. Planos (A, B…): conjuntos de tatuagens novas para comparar, trocados por um menu na mesma tela.
+4. Biblioteca de artes: importar várias de uma vez (Fotos ou Arquivos) sem posicionar; posicionar depois tocando numa arte. A tatuagem posicionada leva cópia própria da arte. Quando houver monetização, a ideia é limitar uploads na biblioteca (plano grátis com limite, pro com mais); não implementar limite antes disso.
 
 Fora do MVP: nome final, monetização, conta de usuário, nuvem, identidade visual, altura do avatar (só faz sentido junto com tamanho da tatuagem em cm; quando vier, via blend shapes de altura do MPFB, não escala no eixo Y). Não implementar nem adicionar abstração especulativa para isso. Sem identidade visual ainda: só componentes/cores padrão do sistema.
 

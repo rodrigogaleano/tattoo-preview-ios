@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct EditorViewModelPlanTests {
     private func addTattoo(to viewModel: EditorViewModel, at uv: SIMD2<Float> = [0.3, 0.6]) async {
-        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
+        await viewModel.importAndPick { try TestImages.png(width: 8, height: 8) }
         viewModel.tapBody(at: uv, uvUnitsPerMeter: 0.5)
     }
 
@@ -52,7 +52,7 @@ struct EditorViewModelPlanTests {
 
         let copy = try #require(viewModel.tattoos.first)
         #expect(store.stored.artworks[copy.id] != nil)
-        #expect(store.stored.artworks.count == 2)
+        #expect(store.tattooArtworks.count == 2)
     }
 
     @Test func removingPlanDeletesItsArtworks() async {
@@ -65,7 +65,7 @@ struct EditorViewModelPlanTests {
         viewModel.removeCurrentPlan()
 
         #expect(viewModel.plans.count == 1)
-        #expect(store.stored.artworks.count == 1)
+        #expect(store.tattooArtworks.count == 1)
         #expect(store.stored.state?.plans.count == 1)
     }
 

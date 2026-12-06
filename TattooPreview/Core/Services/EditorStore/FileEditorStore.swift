@@ -27,8 +27,9 @@ struct FileEditorStore: EditorStore {
     func load() -> StoredEditor {
         let state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(EditorState.self, from: $0) }
         var artworks: [UUID: Data] = [:]
-        for tattoo in state?.tattoos ?? [] {
-            artworks[tattoo.id] = try? Data(contentsOf: artworkURL(id: tattoo.id))
+        let ids = (state?.tattoos.map(\.id) ?? []) + (state?.library ?? [])
+        for id in ids {
+            artworks[id] = try? Data(contentsOf: artworkURL(id: id))
         }
         return StoredEditor(state: state, artworks: artworks)
     }

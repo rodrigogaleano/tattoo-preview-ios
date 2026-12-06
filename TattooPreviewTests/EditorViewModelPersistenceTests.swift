@@ -13,7 +13,7 @@ struct EditorViewModelPersistenceTests {
     )
 
     private func addTattoo(to viewModel: EditorViewModel, at uv: SIMD2<Float> = [0.3, 0.6]) async {
-        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
+        await viewModel.importAndPick { try TestImages.png(width: 8, height: 8) }
         viewModel.tapBody(at: uv, uvUnitsPerMeter: 0.5)
     }
 
@@ -46,20 +46,21 @@ struct EditorViewModelPersistenceTests {
         #expect(viewModel.tattoos.isEmpty)
     }
 
-    @Test func pendingArtworkIsNotSaved() async {
+    @Test func pendingArtworkIsNotATattooYet() async {
         let store = InMemoryEditorStore()
         let viewModel = EditorViewModel(store: store)
 
-        await viewModel.importTattoo { try TestImages.png(width: 8, height: 8) }
+        await viewModel.importAndPick { try TestImages.png(width: 8, height: 8) }
 
-        #expect(store.stored.artworks.isEmpty)
+        #expect(store.stored.state?.tattoos == [])
+        #expect(Set(store.stored.artworks.keys) == Set(viewModel.library.map(\.id)))
     }
 
     @Test func placingSavesReducedArtworkAndState() async throws {
         let store = InMemoryEditorStore()
         let viewModel = EditorViewModel(store: store)
 
-        await viewModel.importTattoo { try TestImages.png(width: 2048, height: 1024) }
+        await viewModel.importAndPick { try TestImages.png(width: 2048, height: 1024) }
         viewModel.tapBody(at: [0.3, 0.6], uvUnitsPerMeter: 0.5)
 
         let tattoo = try #require(viewModel.tattoos.first)
@@ -119,7 +120,7 @@ struct EditorViewModelPersistenceTests {
 
         viewModel.removeSelectedTattoo()
 
-        #expect(store.stored.artworks.isEmpty)
+        #expect(store.tattooArtworks.isEmpty)
         #expect(store.stored.state?.tattoos.isEmpty == true)
     }
 

@@ -13,7 +13,7 @@ struct EditorViewModelTests {
 
     private func importArtwork(into viewModel: EditorViewModel, width: Int = 8, height: Int = 8) async throws {
         let data = try TestImages.png(width: width, height: height)
-        await viewModel.importTattoo { data }
+        await viewModel.importAndPick { data }
     }
 
     /// Com densidade 0,5 e largura padrão, a arte quadrada ocupa ±0,02 em UV ao redor do centro.
@@ -69,7 +69,7 @@ struct EditorViewModelTests {
     @Test func failedLoadShowsErrorAndKeepsTattoos() async throws {
         let viewModel = try await placedViewModel()
 
-        await viewModel.importTattoo { throw LoadFailure() }
+        await viewModel.importAndPick { throw LoadFailure() }
 
         #expect(viewModel.tattoos.count == 1)
         #expect(!viewModel.isAwaitingPlacement)
@@ -79,7 +79,7 @@ struct EditorViewModelTests {
     @Test func unreadableDataShowsError() async {
         let viewModel = makeViewModel()
 
-        await viewModel.importTattoo { Data("not an image".utf8) }
+        await viewModel.importAndPick { Data("not an image".utf8) }
 
         #expect(!viewModel.isAwaitingPlacement)
         #expect(viewModel.isShowingImportError)
