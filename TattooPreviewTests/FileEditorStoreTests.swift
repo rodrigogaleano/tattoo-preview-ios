@@ -69,4 +69,16 @@ struct FileEditorStoreTests {
 
         #expect(Set(store.load().artworks.keys) == [second.id])
     }
+
+    @Test func loadsLibraryArtworks() throws {
+        let libraryID = UUID()
+        let png = try TestImages.png(width: 8, height: 8)
+        var withLibrary = state
+        withLibrary.library = [libraryID]
+
+        try store.saveState(withLibrary)
+        try store.saveArtwork(png, id: libraryID)
+
+        #expect(store.load().artworks[libraryID] == png)
+    }
 }

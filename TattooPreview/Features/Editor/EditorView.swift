@@ -1,4 +1,3 @@
-import PhotosUI
 import RealityKit
 import SwiftUI
 
@@ -41,9 +40,7 @@ struct EditorView: View {
     /// Órbita no início do gesto atual; os gestos informam valores acumulados desde ali.
     @State private var orbitBase: CameraOrbit?
     @State private var dragMode: DragMode?
-    @State private var photoSelection: PhotosPickerItem?
-    @State private var isPickingPhoto = false
-    @State private var isImportingFile = false
+    @State private var isShowingLibrary = false
     @State private var sharedImage: SharedPlanImage?
 
     init(viewModel: EditorViewModel) {
@@ -120,14 +117,9 @@ struct EditorView: View {
                 PlanImagePreview(image: sharedImage.image, file: sharedImage.file, planName: sharedImage.planName)
             }
         }
-        .photosPicker(isPresented: $isPickingPhoto, selection: $photoSelection, matching: .images)
-        .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.image]) { result in
-            importFile(result)
-        }
-        .alert("Não foi possível abrir a imagem", isPresented: $viewModel.isShowingImportError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Escolha um arquivo de imagem, de preferência PNG com fundo transparente.")
+        .sheet(isPresented: $isShowingLibrary) {
+            ArtworkLibraryView(viewModel: viewModel)
+                .presentationDetents([.medium, .large])
         }
         .task {
             do {
@@ -149,18 +141,6 @@ struct EditorView: View {
         .onChange(of: viewModel.tattoos) { applyTattoos() }
         .onChange(of: viewModel.selectedTattooID) { applyTattoos() }
         .onChange(of: viewModel.isInteracting) { applyTattoos() }
-        .onChange(of: photoSelection) { _, item in
-            guard let item else { return }
-            photoSelection = nil
-            Task {
-                await viewModel.importTattoo {
-                    guard let data = try await item.loadTransferable(type: Data.self) else {
-                        throw TattooImageError.unreadable
-                    }
-                    return data
-                }
-            }
-        }
     }
 
     private var hint: String? {
@@ -183,13 +163,8 @@ struct EditorView: View {
             // Nome longo de plano é o que encolhe, não os outros botões.
             PlanMenu(viewModel: viewModel, onShare: shareImage)
                 .layoutPriority(-1)
-            Menu {
-                Button("Fotos", systemImage: "photo.on.rectangle") { isPickingPhoto = true }
-                Button("Arquivos", systemImage: "folder") { isImportingFile = true }
-            } label: {
-                Label("Tatuagem", systemImage: "plus")
-            }
-            .accessibilityLabel("Adicionar tatuagem")
+            Button("Tatuagem", systemImage: "plus") { isShowingLibrary = true }
+                .accessibilityLabel("Adicionar tatuagem da biblioteca")
         }
         .buttonStyle(.bordered)
         .padding()
@@ -221,19 +196,6 @@ struct EditorView: View {
             highlighting: viewModel.selectedTattooID,
             quality: viewModel.isInteracting ? .preview : .full
         )
-    }
-
-    private func importFile(_ result: Result<URL, Error>) {
-        Task {
-            await viewModel.importTattoo {
-                let url = try result.get()
-                let isScoped = url.startAccessingSecurityScopedResource()
-                defer {
-                    if isScoped { url.stopAccessingSecurityScopedResource() }
-                }
-                return try Data(contentsOf: url)
-            }
-        }
     }
 }
 

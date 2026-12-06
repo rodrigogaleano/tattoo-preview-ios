@@ -12,6 +12,12 @@ final class InMemoryEditorStore: EditorStore {
         self.stored = stored
     }
 
+    /// Artes de tatuagens no corpo, sem as da biblioteca.
+    var tattooArtworks: [UUID: Data] {
+        let library = Set(stored.state?.library ?? [])
+        return stored.artworks.filter { !library.contains($0.key) }
+    }
+
     func load() -> StoredEditor {
         stored
     }

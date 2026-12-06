@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import OSLog
 
@@ -15,7 +16,9 @@ final class EditorViewModel {
 
     private(set) var avatarState: AvatarLoadState = .loading
     private(set) var board = TattooBoard()
-    /// Arte importada que espera um toque no corpo para virar tatuagem.
+    /// Artes importadas, ainda não necessariamente no corpo.
+    private(set) var library: [LibraryArtwork] = []
+    /// Arte escolhida na biblioteca que espera um toque no corpo para virar tatuagem.
     private(set) var pendingArtwork: TattooArtwork?
     /// Tatuagem em edição: a câmera fica parada e os gestos agem sobre ela.
     private(set) var selectedTattooID: UUID?
@@ -92,7 +95,8 @@ final class EditorViewModel {
             avatar: avatar,
             tattoos: saved,
             plans: board.plans,
-            currentPlanID: board.currentPlanID
+            currentPlanID: board.currentPlanID,
+            library: library.map(\.id)
         )
         do {
             try store.saveState(state)
@@ -107,17 +111,6 @@ final class EditorViewModel {
 
     func avatarDidFail() {
         avatarState = .failed
-    }
-
-    /// A arte fica pendente até o usuário tocar no corpo; em caso de falha, nada muda.
-    func importTattoo(_ loadData: () async throws -> Data) async {
-        do {
-            let image = try TattooImageDecoder.decode(try await loadData())
-            if isEditingTattoo { endEditing() }
-            pendingArtwork = TattooArtwork(image: image)
-        } catch {
-            isShowingImportError = true
-        }
     }
 
     func cancelPendingTattoo() {
@@ -199,7 +192,7 @@ final class EditorViewModel {
         ))
         pendingArtwork = nil
         board.add(tattoo)
-        saveArtwork(of: tattoo)
+        saveArtwork(tattoo.artwork, id: tattoo.id)
         select(tattoo.id)
     }
 
@@ -222,15 +215,19 @@ final class EditorViewModel {
         board.update(id) { change(&$0.placement) }
     }
 
-    /// Tatuagem cuja arte não pode ser lida é descartada.
+    /// Tatuagem ou arte da biblioteca cuja imagem não pode ser lida é descartada.
     private func restore() {
         let stored = store.load()
         guard let state = stored.state else { return }
         avatar = state.avatar
+        func image(_ id: UUID) -> CGImage? {
+            stored.artworks[id].flatMap { try? TattooImageDecoder.decode($0) }
+        }
+        library = state.library.compactMap { id in
+            image(id).map { LibraryArtwork(id: id, artwork: TattooArtwork(image: $0)) }
+        }
         let tattoos = state.tattoos.compactMap { saved -> Tattoo? in
-            guard let png = stored.artworks[saved.id], let image = try? TattooImageDecoder.decode(png) else {
-                return nil
-            }
+            guard let image = image(saved.id) else { return nil }
             return Tattoo(
                 id: saved.id,
                 artwork: TattooArtwork(image: image),
@@ -243,10 +240,10 @@ final class EditorViewModel {
     }
 
     /// Salva a arte já reduzida, não o arquivo original importado.
-    private func saveArtwork(of tattoo: Tattoo) {
-        guard let png = TattooImageEncoder.png(tattoo.artwork.image) else { return }
+    private func saveArtwork(_ artwork: TattooArtwork, id: UUID) {
+        guard let png = TattooImageEncoder.png(artwork.image) else { return }
         do {
-            try store.saveArtwork(png, id: tattoo.id)
+            try store.saveArtwork(png, id: id)
         } catch {
             Self.logger.error("Falha ao salvar a arte: \(error)")
         }
@@ -293,7 +290,7 @@ extension EditorViewModel {
     func duplicateCurrentPlan() {
         var copies: [Tattoo] = []
         changePlans { copies = $0.duplicateCurrentPlan() }
-        copies.forEach(saveArtwork)
+        copies.forEach { saveArtwork($0.artwork, id: $0.id) }
     }
 
     func removeCurrentPlan() {
@@ -306,6 +303,40 @@ extension EditorViewModel {
         selectedTattooID = nil
         resetGestures()
         change(&board)
+        saveState()
+    }
+}
+
+// MARK: - Biblioteca
+
+extension EditorViewModel {
+    /// Cada imagem que abre entra na biblioteca. Se alguma falhar, as outras ficam e o erro aparece.
+    func importArtworks(_ loaders: [() async throws -> Data]) async {
+        var hasFailure = false
+        for load in loaders {
+            do {
+                let image = try TattooImageDecoder.decode(try await load())
+                let item = LibraryArtwork(artwork: TattooArtwork(image: image))
+                library.append(item)
+                saveArtwork(item.artwork, id: item.id)
+            } catch {
+                hasFailure = true
+            }
+        }
+        if hasFailure { isShowingImportError = true }
+        saveState()
+    }
+
+    /// A arte escolhida espera um toque no corpo para virar tatuagem.
+    func pickFromLibrary(_ id: UUID) {
+        guard let item = library.first(where: { $0.id == id }) else { return }
+        if isEditingTattoo { endEditing() }
+        pendingArtwork = item.artwork
+    }
+
+    func removeFromLibrary(_ id: UUID) {
+        library.removeAll { $0.id == id }
+        deleteArtwork(id: id)
         saveState()
     }
 }
