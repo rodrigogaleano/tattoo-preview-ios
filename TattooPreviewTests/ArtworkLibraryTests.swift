@@ -25,6 +25,18 @@ struct ArtworkLibraryTests {
         #expect(Set(store.stored.artworks.keys) == Set(viewModel.library.map(\.id)))
     }
 
+    @Test func extractedArtworkIsSavedToTheLibrary() throws {
+        let store = InMemoryEditorStore()
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
+        let image = try TattooImageDecoder.decode(try png())
+
+        viewModel.addToLibrary(image)
+
+        #expect(viewModel.library.map(\.artwork.image) == [image])
+        #expect(store.stored.state?.library == viewModel.library.map(\.id))
+        #expect(store.stored.artworks.keys.contains(try #require(viewModel.library.first?.id)))
+    }
+
     @Test func failedImageKeepsTheOthersAndShowsError() async throws {
         let viewModel = EditorViewModel(store: InMemoryEditorStore(), backgroundRemover: KeepBackground())
         let data = try png()
