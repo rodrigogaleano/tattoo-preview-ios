@@ -334,16 +334,21 @@ extension EditorViewModel {
         for load in loaders {
             do {
                 let decoded = try TattooImageDecoder.decode(try await load())
-                let image = await backgroundRemover.removingBackground(from: decoded)
-                let item = LibraryArtwork(artwork: TattooArtwork(image: image))
-                library.append(item)
-                saveArtwork(item.artwork, id: item.id)
+                addToLibrary(await backgroundRemover.removingBackground(from: decoded), saving: false)
             } catch {
                 hasFailure = true
             }
         }
         if hasFailure { isShowingImportError = true }
         saveState()
+    }
+
+    /// Arte já pronta, como a tatuagem tirada de uma foto: entra sem recorte de fundo.
+    func addToLibrary(_ image: CGImage, saving: Bool = true) {
+        let item = LibraryArtwork(artwork: TattooArtwork(image: image))
+        library.append(item)
+        saveArtwork(item.artwork, id: item.id)
+        if saving { saveState() }
     }
 
     /// A arte escolhida espera um toque no corpo para virar tatuagem.

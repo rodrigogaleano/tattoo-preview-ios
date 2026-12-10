@@ -9,12 +9,16 @@ struct ArtworkLibraryView: View {
     @State private var photoSelection: [PhotosPickerItem] = []
     @State private var isPickingPhotos = false
     @State private var isImportingFiles = false
+    @State private var referenceSelection: PhotosPickerItem?
+    @State private var isPickingReference = false
+    @State private var reference: ReferencePhoto?
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Biblioteca")
                 .navigationBarTitleDisplayMode(.inline)
+                .photosPicker(isPresented: $isPickingReference, selection: $referenceSelection, matching: .images)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Fechar") { dismiss() }
@@ -23,6 +27,8 @@ struct ArtworkLibraryView: View {
                         Menu {
                             Button("Fotos", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
                             Button("Arquivos", systemImage: "folder") { isImportingFiles = true }
+                            Divider()
+                            Button("Extrair de uma foto", systemImage: "wand.and.stars") { isPickingReference = true }
                         } label: {
                             Label("Adicionar artes", systemImage: "plus")
                         }
@@ -46,6 +52,22 @@ struct ArtworkLibraryView: View {
             photoSelection = []
             importPhotos(items)
         }
+        // Tela cheia: a folha da biblioteca fica na metade da tela, pequena demais para enquadrar.
+        .fullScreenCover(item: $reference) { reference in
+            NavigationStack {
+                TattooExtractionView(
+                    photo: reference.image, skinColor: Color(uiColor: viewModel.avatar.skinTone.color)
+                ) { image in
+                    viewModel.addToLibrary(image)
+                    self.reference = nil
+                }
+            }
+        }
+        .onChange(of: referenceSelection) { _, item in
+            guard let item else { return }
+            referenceSelection = nil
+            loadReference(item)
+        }
         .alert("Não foi possível abrir uma imagem", isPresented: isShowingImportError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -59,8 +81,8 @@ struct ArtworkLibraryView: View {
                 Label("Nenhuma arte", systemImage: "photo.on.rectangle.angled")
             } description: {
                 Text(
-                    "Adicione PNGs de Fotos ou Arquivos, várias de uma vez. "
-                        + "Depois toque numa arte para posicioná-la no corpo."
+                    "Adicione PNGs de Fotos ou Arquivos, várias de uma vez, ou extraia uma tatuagem "
+                        + "de uma foto. Depois toque numa arte para posicioná-la no corpo."
                 )
             }
         } else {
@@ -116,6 +138,20 @@ struct ArtworkLibraryView: View {
         }
     }
 
+    /// Foto da referência maior que a de uma arte: o enquadramento ainda vai cortar boa parte dela.
+    private func loadReference(_ item: PhotosPickerItem) {
+        Task {
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    throw TattooImageError.unreadable
+                }
+                reference = ReferencePhoto(image: try TattooImageDecoder.decode(data, maxPixelSize: 2_048))
+            } catch {
+                viewModel.isShowingImportError = true
+            }
+        }
+    }
+
     private func importFiles(_ result: Result<[URL], Error>) {
         guard let urls = try? result.get() else { return }
         Task {
@@ -130,6 +166,14 @@ struct ArtworkLibraryView: View {
             })
         }
     }
+}
+
+private struct ReferencePhoto: Identifiable, Hashable {
+    let id = UUID()
+    let image: CGImage
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 #Preview {
