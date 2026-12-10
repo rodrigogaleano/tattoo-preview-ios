@@ -17,10 +17,10 @@ struct EditorView: View {
         }
     }
 
-    private struct SharedPlanImage {
-        let image: UIImage
-        let file: URL
-        let planName: String
+    /// Exportação aberta, a partir do plano (sem tatuagem) ou de uma tatuagem.
+    private struct ExportRequest: Identifiable {
+        let id = UUID()
+        let tattooID: UUID?
     }
 
     private typealias Ray = (origin: SIMD3<Float>, direction: SIMD3<Float>)
@@ -41,7 +41,7 @@ struct EditorView: View {
     @State private var orbitBase: CameraOrbit?
     @State private var dragMode: DragMode?
     @State private var isShowingLibrary = false
-    @State private var sharedImage: SharedPlanImage?
+    @State private var exportRequest: ExportRequest?
 
     init(viewModel: EditorViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -98,6 +98,7 @@ struct EditorView: View {
                         onSetWidth: viewModel.setSelectedTattooWidth,
                         onOpacityEditingChanged: viewModel.opacityEditingChanged,
                         onRemove: viewModel.removeSelectedTattoo,
+                        onShare: shareSelectedTattoo,
                         onDone: viewModel.endEditing
                     )
                 } else if viewModel.isAwaitingPlacement {
@@ -114,10 +115,16 @@ struct EditorView: View {
                 .presentationDetents([.medium])
                 .presentationBackgroundInteraction(.enabled)
         }
-        .sheet(isPresented: isSharing) {
-            if let sharedImage {
-                PlanImagePreview(image: sharedImage.image, file: sharedImage.file, planName: sharedImage.planName)
-            }
+        .sheet(item: $exportRequest) { request in
+            ExportView(
+                viewModel: ExportViewModel(
+                    planName: viewModel.currentPlan.name,
+                    tattooID: request.tattooID,
+                    handle: viewModel.studioHandle
+                ),
+                render: renderExport,
+                onFinish: saveStudioHandle
+            )
         }
         .sheet(isPresented: $isShowingLibrary) {
             ArtworkLibraryView(viewModel: viewModel)
@@ -163,7 +170,7 @@ struct EditorView: View {
                 viewModel.isAdjustingAvatar = true
             }
             // Nome longo de plano é o que encolhe, não os outros botões.
-            PlanMenu(viewModel: viewModel, onShare: shareImage)
+            PlanMenu(viewModel: viewModel) { exportRequest = ExportRequest(tattooID: nil) }
                 .layoutPriority(-1)
             Button("Tatuagem", systemImage: "plus") { isShowingLibrary = true }
                 .accessibilityLabel("Adicionar tatuagem da biblioteca")
@@ -172,23 +179,25 @@ struct EditorView: View {
         .padding()
     }
 
-    private var isSharing: Binding<Bool> {
-        Binding(get: { sharedImage != nil }, set: { if !$0 { sharedImage = nil } })
+    /// Sai da edição antes, para o contorno de seleção não aparecer na imagem.
+    private func shareSelectedTattoo() {
+        let id = viewModel.selectedTattooID
+        viewModel.endEditing()
+        exportRequest = ExportRequest(tattooID: id)
     }
 
-    /// Corpo de frente e de costas com o plano atual. Se a imagem não puder ser gerada ou gravada,
-    /// não há o que o usuário fazer: o menu só não abre a prévia.
-    private func shareImage() {
-        let planName = viewModel.currentPlan.name
-        Task {
-            guard let image = try? await AvatarSnapshotRenderer.frontAndBack(
-                of: sceneController.root,
-                background: UIColor.systemBackground.cgColor
-            ), let png = image.pngData() else { return }
-            let file = URL.temporaryDirectory.appending(path: "\(planName).png")
-            guard (try? png.write(to: file)) != nil else { return }
-            sharedImage = SharedPlanImage(image: image, file: file, planName: planName)
-        }
+    private func renderExport(angle: ExportAngle, format: ExportFormat) async throws -> [CGImage] {
+        let shots = sceneController.exportShots(for: angle, current: cameraOrbit, tattoos: viewModel.tattoos)
+        let size = format.pixelSize
+        return try await AvatarSnapshotRenderer.render(
+            shots, of: sceneController.root, canvasWidth: size.width, canvasHeight: size.height
+        )
+    }
+
+    private func saveStudioHandle(_ handle: String) {
+        guard handle != viewModel.studioHandle else { return }
+        viewModel.studioHandle = handle
+        viewModel.saveState()
     }
 
     /// Uma falha de textura não tem o que o usuário fazer: a cena só fica sem o desenho novo.

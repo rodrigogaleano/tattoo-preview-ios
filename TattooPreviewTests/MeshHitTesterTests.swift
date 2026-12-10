@@ -74,4 +74,18 @@ struct MeshHitTesterTests {
 
         #expect(abs(hit.position.z - 0.1) < 1e-5)
     }
+
+    @Test func surfacePointIsTheInverseOfAHit() throws {
+        let tester = tester()
+        let hit = try #require(tester.hit(origin: [0.3, -0.2, 1], direction: [0, 0, -1]))
+
+        let point = try #require(tester.surfacePoint(at: hit.uv))
+
+        #expect(simd_distance(point.position, hit.position) < 1e-5)
+        #expect(abs(abs(point.normal.z) - 1) < 1e-5)
+    }
+
+    @Test func surfacePointOutsideTheUVIsNil() {
+        #expect(tester().surfacePoint(at: [1.5, 0.5]) == nil)
+    }
 }

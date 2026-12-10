@@ -144,4 +144,22 @@ struct EditorViewModelPersistenceTests {
 
         #expect(store.stored.state?.tattoos.first?.isExisting == true)
     }
+
+    @Test func studioHandleSurvivesReopening() {
+        let store = InMemoryEditorStore()
+        let viewModel = EditorViewModel(store: store, backgroundRemover: KeepBackground())
+
+        viewModel.studioHandle = "estudio.tinta"
+        viewModel.saveState()
+
+        #expect(EditorViewModel(store: store, backgroundRemover: KeepBackground()).studioHandle == "estudio.tinta")
+    }
+
+    @Test func savesWithoutStudioHandleOpenWithoutMark() throws {
+        let json = Data(#"{"avatar": {"weight": 0, "skinTone": 3}}"#.utf8)
+
+        let state = try JSONDecoder().decode(EditorState.self, from: json)
+
+        #expect(state.studioHandle.isEmpty)
+    }
 }

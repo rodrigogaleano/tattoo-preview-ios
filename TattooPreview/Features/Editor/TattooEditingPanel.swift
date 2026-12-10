@@ -10,6 +10,7 @@ struct TattooEditingPanel: View {
     var onSetWidth: (Float) -> Void
     var onOpacityEditingChanged: (Bool) -> Void
     var onRemove: () -> Void
+    var onShare: () -> Void
     var onDone: () -> Void
 
     @State private var isEnteringWidth = false
@@ -38,12 +39,17 @@ struct TattooEditingPanel: View {
                         isEnteringWidth = true
                     } label: {
                         Label("\(Self.centimeters(size.x)) × \(Self.centimeters(size.y)) cm", systemImage: "ruler")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                     .buttonStyle(.bordered)
                     .disabled(isExisting)
                     .accessibilityHint("Define a largura em centímetros")
                 }
                 Spacer()
+                Button("Divulgar", systemImage: "square.and.arrow.up", action: onShare)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.bordered)
                 Button("Concluir", action: onDone)
                     .buttonStyle(.borderedProminent)
             }
@@ -83,6 +89,7 @@ struct TattooEditingPanel: View {
         onSetWidth: { _ in },
         onOpacityEditingChanged: { _ in },
         onRemove: {},
+        onShare: {},
         onDone: {}
     )
 }

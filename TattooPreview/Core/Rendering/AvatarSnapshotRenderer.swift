@@ -2,22 +2,27 @@ import Metal
 import RealityKit
 import UIKit
 
-/// Foto do avatar fora da tela, de frente e de costas lado a lado, para compartilhar.
-/// Renderiza uma cópia da cena para não mexer na câmera que o usuário está vendo. De costas
-/// quem gira é o corpo, não a câmera: as luzes ficam de frente e as costas saem iluminadas.
+/// Fotos do avatar fora da tela, com fundo transparente, para a exportação compor depois.
+/// Renderiza uma cópia da cena para não mexer na câmera que o usuário está vendo. Quem gira é o
+/// corpo, não a câmera: as luzes ficam do lado da câmera e qualquer ângulo sai iluminado.
 enum AvatarSnapshotRenderer {
     enum SnapshotError: Error {
         case metalUnavailable
         case unreadableTexture
     }
 
-    private static let width = 600
-    private static let height = 1_100
-    /// Mais perto que a vista inicial do app: a foto não tem barra de botões para deixar espaço.
-    private static let cameraDistance: Float = 2.1
-
-    static func frontAndBack(of root: Entity, background: CGColor) async throws -> UIImage {
+    /// Uma imagem por foto, dividindo a largura do quadro entre elas (frente e costas lado a lado).
+    static func render(
+        _ shots: [ExportShot],
+        of root: Entity,
+        canvasWidth: Int,
+        canvasHeight: Int
+    ) async throws -> [CGImage] {
         guard let device = MTLCreateSystemDefaultDevice() else { throw SnapshotError.metalUnavailable }
+        guard !shots.isEmpty else { return [] }
+        let width = canvasWidth / shots.count
+        let aspect = Float(width) / Float(canvasHeight)
+
         let renderer = try RealityRenderer()
         let scene = root.clone(recursive: true)
         let turntable = Entity()
@@ -25,22 +30,72 @@ enum AvatarSnapshotRenderer {
             turntable.addChild(child, preservingWorldTransform: true)
         }
         scene.addChild(turntable)
+        let bodySize = turntable.visualBounds(relativeTo: scene).extents
         let camera = PerspectiveCamera()
-        camera.look(at: .zero, from: CameraOrbit(distance: cameraDistance).position, relativeTo: scene)
+        camera.camera.fieldOfViewInDegrees = ExportFraming.fieldOfView * 180 / .pi
         scene.addChild(camera)
         renderer.entities.append(scene)
         renderer.activeCamera = camera
-        renderer.cameraSettings.colorBackground = .color(background)
+        renderer.cameraSettings.colorBackground = .color(CGColor(gray: 0, alpha: 0))
+        renderer.lighting.resource = try? await ambientLight()
 
-        var views: [CGImage] = []
-        for angle in [0, Float.pi] {
-            turntable.orientation = simd_quatf(angle: angle, axis: [0, 1, 0])
-            views.append(try await render(renderer, on: device))
+        var images: [CGImage] = []
+        for shot in shots {
+            let yaw = shot.orbit.yaw
+            let rotation = simd_quatf(angle: -yaw, axis: [0, 1, 0])
+            turntable.orientation = rotation
+            var orbit = shot.orbit
+            orbit.yaw = 0
+            orbit.target = rotation.act(shot.orbit.target)
+            switch shot.framing {
+            case .wholeBody:
+                orbit.target = .zero
+                orbit.distance = ExportFraming.wholeBodyDistance(size: bodySize, yaw: yaw, aspect: aspect)
+            case let .box(width, height):
+                orbit.distance = ExportFraming.distance(toFitWidth: width, height: height, aspect: aspect)
+            }
+            camera.look(at: orbit.target, from: orbit.position, relativeTo: scene)
+            images.append(try await render(renderer, width: width, height: canvasHeight, on: device))
         }
-        return sideBySide(views)
+        return images
     }
 
-    private static func render(_ renderer: RealityRenderer, on device: any MTLDevice) async throws -> CGImage {
+    /// Sem luz de ambiente o que fica na sombra das luzes direcionais sai preto. O editor ganha uma
+    /// do `RealityView`; aqui é um céu neutro, mais claro em cima que embaixo, como num estúdio.
+    private static func ambientLight() async throws -> EnvironmentResource {
+        if let cachedAmbientLight { return cachedAmbientLight }
+        let width = 32
+        let height = 16
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            let shade = UInt8(200 - 110 * row / (height - 1))
+            for column in 0..<width {
+                let index = (row * width + column) * 4
+                pixels[index] = shade
+                pixels[index + 1] = shade
+                pixels[index + 2] = shade
+            }
+        }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ),
+              let image = context.makeImage()
+        else { throw SnapshotError.unreadableTexture }
+        let resource = try await EnvironmentResource(equirectangular: image, options: .init())
+        cachedAmbientLight = resource
+        return resource
+    }
+
+    @MainActor private static var cachedAmbientLight: EnvironmentResource?
+
+    private static func render(
+        _ renderer: RealityRenderer,
+        width: Int,
+        height: Int,
+        on device: any MTLDevice
+    ) async throws -> CGImage {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false
         )
@@ -58,10 +113,10 @@ enum AvatarSnapshotRenderer {
                 continuation.resume(throwing: error)
             }
         }
-        return try image(from: texture)
+        return try image(from: texture, width: width, height: height)
     }
 
-    private static func image(from texture: any MTLTexture) throws -> CGImage {
+    private static func image(from texture: any MTLTexture, width: Int, height: Int) throws -> CGImage {
         let bytesPerRow = width * 4
         var bytes = [UInt8](repeating: 0, count: bytesPerRow * height)
         texture.getBytes(&bytes, bytesPerRow: bytesPerRow, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
@@ -77,16 +132,5 @@ enum AvatarSnapshotRenderer {
               )
         else { throw SnapshotError.unreadableTexture }
         return image
-    }
-
-    private static func sideBySide(_ views: [CGImage]) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let size = CGSize(width: width * views.count, height: height)
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            for (index, view) in views.enumerated() {
-                UIImage(cgImage: view).draw(at: CGPoint(x: width * index, y: 0))
-            }
-        }
     }
 }

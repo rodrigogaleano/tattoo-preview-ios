@@ -1,6 +1,12 @@
 import Foundation
 import simd
 
+/// Ponto da pele com a direção para fora do corpo.
+nonisolated struct SurfacePoint: Equatable {
+    var position: SIMD3<Float>
+    var normal: SIMD3<Float>
+}
+
 nonisolated struct MeshHit: Equatable {
     var position: SIMD3<Float>
     var distance: Float
@@ -21,6 +27,38 @@ nonisolated struct MeshHitTester {
         self.positions = positions
         self.uvs = uvs
         self.indices = indices
+    }
+
+    /// Todos os vértices, na pose e no peso atuais.
+    var vertexPositions: [SIMD3<Float>] {
+        positions
+    }
+
+    /// O caminho inverso do raycast: onde fica no corpo um ponto do UV. Nil fora de qualquer triângulo.
+    func surfacePoint(at uv: SIMD2<Float>) -> SurfacePoint? {
+        for triangle in stride(from: 0, to: indices.count, by: 3) {
+            let corners = (0..<3).map { Int(indices[triangle + $0]) }
+            guard let weights = Self.barycentric(of: uv, in: corners.map { uvs[$0] }) else { continue }
+            let points = corners.map { positions[$0] }
+            let position = points[0] * weights.x + points[1] * weights.y + points[2] * weights.z
+            let normal = cross(points[1] - points[0], points[2] - points[0])
+            guard length(normal) > 0 else { continue }
+            return SurfacePoint(position: position, normal: normalize(normal))
+        }
+        return nil
+    }
+
+    private static func barycentric(of point: SIMD2<Float>, in triangle: [SIMD2<Float>]) -> SIMD3<Float>? {
+        let edge1 = triangle[1] - triangle[0]
+        let edge2 = triangle[2] - triangle[0]
+        let offset = point - triangle[0]
+        let determinant = edge1.x * edge2.y - edge1.y * edge2.x
+        guard abs(determinant) > 1e-12 else { return nil }
+        let weight1 = (offset.x * edge2.y - offset.y * edge2.x) / determinant
+        let weight2 = (edge1.x * offset.y - edge1.y * offset.x) / determinant
+        let tolerance: Float = -1e-6
+        guard weight1 >= tolerance, weight2 >= tolerance, weight1 + weight2 <= 1 - tolerance else { return nil }
+        return [1 - weight1 - weight2, weight1, weight2]
     }
 
     private struct Intersection {

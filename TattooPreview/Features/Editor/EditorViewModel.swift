@@ -23,6 +23,8 @@ final class EditorViewModel {
     /// Tatuagem em edição: a câmera fica parada e os gestos agem sobre ela.
     private(set) var selectedTattooID: UUID?
     var avatar = AvatarConfiguration()
+    /// @ do estúdio nas imagens exportadas, guardado sem o "@".
+    var studioHandle = ""
     var isAdjustingAvatar = false
     var isShowingImportError = false
 
@@ -103,7 +105,8 @@ final class EditorViewModel {
             tattoos: saved,
             plans: board.plans,
             currentPlanID: board.currentPlanID,
-            library: library.map(\.id)
+            library: library.map(\.id),
+            studioHandle: studioHandle
         )
         do {
             try store.saveState(state)
@@ -234,6 +237,7 @@ final class EditorViewModel {
         let stored = store.load()
         guard let state = stored.state else { return }
         avatar = state.avatar
+        studioHandle = state.studioHandle
         func image(_ id: UUID) -> CGImage? {
             stored.artworks[id].flatMap { try? TattooImageDecoder.decode($0) }
         }

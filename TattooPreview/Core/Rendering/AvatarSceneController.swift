@@ -21,6 +21,7 @@ final class AvatarSceneController {
     private var body: Entity?
     private var bodyMesh: DeformableMesh?
     private var hitTester: MeshHitTester?
+    private var bodyRegions: BodyRegions?
     private var configuration = AvatarConfiguration()
     private var skinTexture: TextureResource?
     private var textures: [TattooTextureQuality: TextureResource] = [:]
@@ -64,10 +65,31 @@ final class AvatarSceneController {
     }
 
     func hitTest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> MeshHit? {
+        currentHitTester()?.hit(origin: origin, direction: direction)
+    }
+
+    /// Fotos para a vista escolhida, com o corpo no peso atual. `current` é a câmera da tela.
+    func exportShots(for angle: ExportAngle, current: CameraOrbit, tattoos: [Tattoo]) -> [ExportShot] {
+        let tester = currentHitTester()
+        if bodyRegions == nil, let tester {
+            bodyRegions = BodyRegions(positions: tester.vertexPositions)
+        }
+        var surface: SurfacePoint?
+        var tattooWidth: Float?
+        if case .tattoo(let id) = angle, let tattoo = tattoos.first(where: { $0.id == id }) {
+            surface = tester?.surfacePoint(at: tattoo.placement.uv)
+            tattooWidth = tattoo.placement.width
+        }
+        return ExportFraming.shots(
+            for: angle, regions: bodyRegions, current: current, surface: surface, tattooWidth: tattooWidth
+        )
+    }
+
+    private func currentHitTester() -> MeshHitTester? {
         if hitTester == nil {
             hitTester = bodyMesh?.hitTester(weights: blendShapeWeights)
         }
-        return hitTester?.hit(origin: origin, direction: direction)
+        return hitTester
     }
 
     /// Durante um gesto use `.preview`: compor e enviar 2048² a cada quadro trava o gesto.
@@ -104,6 +126,7 @@ final class AvatarSceneController {
             Self.apply(weights: blendShapeWeights, to: body)
         }
         hitTester = nil
+        bodyRegions = nil
     }
 
     private func addLights() {
