@@ -20,8 +20,9 @@ Prioridade em funcionalidades, não em identidade visual. Em ordem:
 2. Marcar tatuagens que o usuário já tem: travadas e presentes em qualquer plano.
 3. Planos (A, B…): conjuntos de tatuagens novas para comparar, trocados por um menu na mesma tela.
 4. Biblioteca de artes: importar várias de uma vez (Fotos ou Arquivos) sem posicionar; posicionar depois tocando numa arte. A tatuagem posicionada leva cópia própria da arte. Na importação, foto sem transparência tem o fundo recortado pelo Vision no aparelho (não roda no simulador; lá a arte fica como veio). Quando houver monetização, a ideia é limitar uploads na biblioteca (plano grátis com limite, pro com mais); não implementar limite antes disso.
+5. Tamanho real em cm: o usuário informa a altura (ajustes do avatar) e a tatuagem mostra largura × altura em cm, com opção de digitar a largura. A altura é escala uniforme do corpo sobre o modelo de 1,73 m (`AvatarConfiguration.modelHeight`), não blend shapes do MPFB: como não há referência na cena, ela não muda o que se vê, só a conversão para cm. Mudar a altura mantém a tatuagem no mesmo lugar do corpo (como o peso) e recalcula os cm. Proporções por altura (via blend shapes do MPFB, nunca escala só no eixo Y) ficam para quando fizerem falta.
 
-Fora do MVP: nome final, monetização, conta de usuário, nuvem, identidade visual, altura do avatar (só faz sentido junto com tamanho da tatuagem em cm; quando vier, via blend shapes de altura do MPFB, não escala no eixo Y). Não implementar nem adicionar abstração especulativa para isso. Sem identidade visual ainda: só componentes/cores padrão do sistema.
+Fora do MVP: nome final, monetização, conta de usuário, nuvem, identidade visual. Não implementar nem adicionar abstração especulativa para isso. Sem identidade visual ainda: só componentes/cores padrão do sistema.
 
 ## Arquitetura
 

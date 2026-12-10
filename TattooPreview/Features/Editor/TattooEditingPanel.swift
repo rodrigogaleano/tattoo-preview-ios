@@ -1,12 +1,19 @@
 import SwiftUI
 
-/// Controles que não cabem em gesto: marcar como já existente, opacidade, remover e sair do modo de edição.
+/// Controles que não cabem em gesto: marcar como já existente, opacidade, tamanho em cm, remover
+/// e sair do modo de edição.
 struct TattooEditingPanel: View {
     @Binding var isExisting: Bool
     @Binding var opacity: Float
+    /// Largura × altura em cm.
+    var size: SIMD2<Float>?
+    var onSetWidth: (Float) -> Void
     var onOpacityEditingChanged: (Bool) -> Void
     var onRemove: () -> Void
     var onDone: () -> Void
+
+    @State private var isEnteringWidth = false
+    @State private var widthText = ""
 
     var body: some View {
         VStack(spacing: 12) {
@@ -25,6 +32,17 @@ struct TattooEditingPanel: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
                     .disabled(isExisting)
+                if let size {
+                    Button {
+                        widthText = Self.centimeters(size.x)
+                        isEnteringWidth = true
+                    } label: {
+                        Label("\(Self.centimeters(size.x)) × \(Self.centimeters(size.y)) cm", systemImage: "ruler")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isExisting)
+                    .accessibilityHint("Define a largura em centímetros")
+                }
                 Spacer()
                 Button("Concluir", action: onDone)
                     .buttonStyle(.borderedProminent)
@@ -33,6 +51,25 @@ struct TattooEditingPanel: View {
         .padding()
         .background(.regularMaterial, in: .rect(cornerRadius: 20))
         .padding()
+        .alert("Largura da tatuagem", isPresented: $isEnteringWidth) {
+            TextField("Largura em cm", text: $widthText)
+                .keyboardType(.decimalPad)
+            Button("Cancelar", role: .cancel) {}
+            Button("OK") {
+                if let width = Self.parseCentimeters(widthText) { onSetWidth(width) }
+            }
+        } message: {
+            Text("Em centímetros, no corpo com a altura do avatar. A altura acompanha a proporção da arte.")
+        }
+    }
+
+    private static func centimeters(_ value: Float) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    /// Aceita vírgula ou ponto, para não depender do teclado do idioma.
+    static func parseCentimeters(_ text: String) -> Float? {
+        Float(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
     }
 }
 
@@ -42,6 +79,8 @@ struct TattooEditingPanel: View {
     TattooEditingPanel(
         isExisting: $isExisting,
         opacity: $opacity,
+        size: [8, 5.5],
+        onSetWidth: { _ in },
         onOpacityEditingChanged: { _ in },
         onRemove: {},
         onDone: {}

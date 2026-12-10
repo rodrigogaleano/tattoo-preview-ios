@@ -15,6 +15,20 @@ struct AvatarAdjustmentsView: View {
                 }
             }
 
+            Section {
+                Slider(value: height, in: AvatarConfiguration.heightRange) {
+                    Text("Altura")
+                } minimumValueLabel: {
+                    Text(Self.centimeters(AvatarConfiguration.heightRange.lowerBound))
+                } maximumValueLabel: {
+                    Text(Self.centimeters(AvatarConfiguration.heightRange.upperBound))
+                }
+            } header: {
+                LabeledContent("Altura", value: "\(Self.centimeters(avatar.height)) cm")
+            } footer: {
+                Text("Usada para medir as tatuagens em cm.")
+            }
+
             Section("Tom de pele") {
                 HStack {
                     ForEach(SkinTone.allCases, id: \.self) { tone in
@@ -23,6 +37,19 @@ struct AvatarAdjustmentsView: View {
                 }
             }
         }
+    }
+
+    /// Arredondada ao cm. Sem `step` no slider, que desenharia uma marca por cm.
+    private var height: Binding<Float> {
+        Binding {
+            avatar.height
+        } set: {
+            avatar.height = ($0 * 100).rounded() / 100
+        }
+    }
+
+    private static func centimeters(_ meters: Float) -> String {
+        (meters * 100).formatted(.number.precision(.fractionLength(0)))
     }
 
     private func toneButton(_ tone: SkinTone) -> some View {
