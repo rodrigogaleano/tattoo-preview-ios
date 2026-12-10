@@ -21,6 +21,17 @@ struct ExportComposerTests {
         #expect(image.scale == 1)
     }
 
+    @Test func sixViewsFillAGrid() throws {
+        let views = try (0..<6).map { _ in try view(width: 10, height: 10) }
+
+        let image = ExportComposer.compose(
+            views, format: .stories, background: .transparent, watermark: nil,
+            labels: ["I", "II", "III", "IV", "V", "VI"]
+        )
+
+        #expect(image.size == CGSize(width: 1_080, height: 1_920))
+    }
+
     @Test func transparentBackgroundKeepsAlpha() throws {
         let image = ExportComposer.compose([], format: .square, background: .transparent, watermark: nil)
 

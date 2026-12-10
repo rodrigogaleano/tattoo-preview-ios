@@ -54,6 +54,25 @@ struct ExportFramingTests {
         #expect(shot.framing == ExportShot.Framing.box(width: 0.25, height: 0.25))
     }
 
+    @Test func skinToneGridRepeatsTheTattooShotInEveryTone() throws {
+        let surface = SurfacePoint(position: [0.2, 0.1, 0.15], normal: [1, 0, 0])
+        let id = UUID()
+        let tattoo = try #require(shots(.tattoo(id), surface: surface).first)
+
+        let grid = shots(.skinTones(id), surface: surface)
+
+        #expect(grid.map(\.skinTone) == SkinTone.allCases)
+        #expect(grid.allSatisfy { $0.orbit == tattoo.orbit && $0.framing == tattoo.framing })
+    }
+
+    @Test(arguments: [
+        (1, ExportFormat.stories, 1, 1), (2, .stories, 2, 1), (6, .stories, 2, 3),
+        (6, .feed, 2, 3), (6, .square, 3, 2)
+    ])
+    func layoutPlacesShotsInAGrid(count: Int, format: ExportFormat, columns: Int, rows: Int) {
+        #expect(ExportLayout(count: count, format: format) == ExportLayout(columns: columns, rows: rows))
+    }
+
     @Test func tattooNotFoundFallsBackToFront() {
         #expect(shots(.tattoo(UUID())).first == ExportShot(orbit: CameraOrbit(pitch: 0.05), framing: .wholeBody))
     }

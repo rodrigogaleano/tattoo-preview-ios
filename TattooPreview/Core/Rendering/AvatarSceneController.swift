@@ -76,7 +76,7 @@ final class AvatarSceneController {
         }
         var surface: SurfacePoint?
         var tattooWidth: Float?
-        if case .tattoo(let id) = angle, let tattoo = tattoos.first(where: { $0.id == id }) {
+        if let id = angle.tattooID, let tattoo = tattoos.first(where: { $0.id == id }) {
             surface = tester?.surfacePoint(at: tattoo.placement.uv)
             tattooWidth = tattoo.placement.width
         }

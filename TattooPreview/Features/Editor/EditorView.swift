@@ -188,9 +188,9 @@ struct EditorView: View {
 
     private func renderExport(angle: ExportAngle, format: ExportFormat) async throws -> [CGImage] {
         let shots = sceneController.exportShots(for: angle, current: cameraOrbit, tattoos: viewModel.tattoos)
-        let size = format.pixelSize
+        let cell = ExportLayout(count: shots.count, format: format).cellSize(in: format)
         return try await AvatarSnapshotRenderer.render(
-            shots, of: sceneController.root, canvasWidth: size.width, canvasHeight: size.height
+            shots, of: sceneController.root, cellWidth: cell.width, cellHeight: cell.height
         )
     }
 

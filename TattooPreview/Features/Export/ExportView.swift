@@ -144,7 +144,8 @@ struct ExportView: View {
     private func compose() {
         guard !views.isEmpty else { return }
         let image = ExportComposer.compose(
-            views, format: viewModel.format, background: viewModel.background, watermark: viewModel.watermark
+            views, format: viewModel.format, background: viewModel.background, watermark: viewModel.watermark,
+            labels: viewModel.labels
         )
         guard let png = image.pngData() else { return }
         let file = URL.temporaryDirectory.appending(path: viewModel.fileName)

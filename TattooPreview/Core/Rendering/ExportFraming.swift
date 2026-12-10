@@ -14,6 +14,8 @@ nonisolated struct ExportShot: Equatable {
     /// Ângulo e alvo. A distância vem do enquadramento.
     var orbit: CameraOrbit
     var framing: Framing
+    /// Tom de pele só desta foto. Nil mantém o do avatar.
+    var skinTone: SkinTone?
 }
 
 /// Converte uma vista escolhida em fotos. Sem regiões (avatar não carregado) ou sem a tatuagem
@@ -52,9 +54,14 @@ nonisolated enum ExportFraming {
             return [wholeBody(yaw: .pi / 2)]
         case .chest, .rightArm, .leftArm, .rightLeg, .leftLeg:
             return [regionShot(angle, regions: regions)]
-        case .tattoo:
-            guard let surface else { return [front] }
-            return [tattooShot(surface, width: tattooWidth ?? 0.08)]
+        case .tattoo, .skinTones:
+            let shot = surface.map { tattooShot($0, width: tattooWidth ?? 0.08) } ?? front
+            guard case .skinTones = angle else { return [shot] }
+            return SkinTone.allCases.map { tone in
+                var toned = shot
+                toned.skinTone = tone
+                return toned
+            }
         }
     }
 

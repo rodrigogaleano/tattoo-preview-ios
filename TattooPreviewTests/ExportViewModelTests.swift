@@ -19,7 +19,17 @@ struct ExportViewModelTests {
         let viewModel = ExportViewModel(planName: "Plano A", tattooID: id, handle: "")
 
         #expect(viewModel.angle == .tattoo(id))
-        #expect(viewModel.angles.first == .tattoo(id))
+        #expect(viewModel.angles.prefix(2) == [.tattoo(id), .skinTones(id)])
+        #expect(viewModel.labels.isEmpty)
+    }
+
+    @Test func skinToneGridLabelsEachTone() {
+        let id = UUID()
+        let viewModel = ExportViewModel(planName: "Plano A", tattooID: id, handle: "")
+
+        viewModel.angle = .skinTones(id)
+
+        #expect(viewModel.labels == ["Tipo I", "Tipo II", "Tipo III", "Tipo IV", "Tipo V", "Tipo VI"])
     }
 
     @Test func handleIsNormalized() {
