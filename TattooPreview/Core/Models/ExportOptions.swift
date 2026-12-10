@@ -16,12 +16,22 @@ nonisolated enum ExportAngle: Hashable {
     case rightLeg
     case leftLeg
     case tattoo(UUID)
+    /// A mesma foto de "Esta tatuagem" nos seis tons de pele, em grade.
+    case skinTones(UUID)
 
     /// Vistas que não dependem de uma tatuagem, na ordem do menu.
     static let fixed: [ExportAngle] = [
         .current, .front, .back, .frontAndBack, .rightSide, .leftSide,
         .chest, .rightArm, .leftArm, .rightLeg, .leftLeg
     ]
+
+    /// A tatuagem que a vista enquadra, quando enquadra uma.
+    var tattooID: UUID? {
+        switch self {
+        case .tattoo(let id), .skinTones(let id): id
+        default: nil
+        }
+    }
 
     var name: String {
         switch self {
@@ -37,7 +47,31 @@ nonisolated enum ExportAngle: Hashable {
         case .rightLeg: "Perna direita"
         case .leftLeg: "Perna esquerda"
         case .tattoo: "Esta tatuagem"
+        case .skinTones: "Nos 6 tons de pele"
         }
+    }
+}
+
+/// Como as fotos se dividem no quadro: até três lado a lado; mais que isso, em grade de duas
+/// colunas nos formatos em pé e de três no quadrado.
+nonisolated struct ExportLayout: Equatable {
+    var columns: Int
+    var rows: Int
+
+    init(columns: Int, rows: Int) {
+        self.columns = columns
+        self.rows = rows
+    }
+
+    init(count: Int, format: ExportFormat) {
+        let count = max(count, 1)
+        columns = count <= 3 ? count : (format == .square ? 3 : 2)
+        rows = (count + columns - 1) / columns
+    }
+
+    /// Tamanho em pixels de cada célula no formato.
+    func cellSize(in format: ExportFormat) -> (width: Int, height: Int) {
+        (format.pixelSize.width / columns, format.pixelSize.height / rows)
     }
 }
 

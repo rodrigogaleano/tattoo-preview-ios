@@ -11,17 +11,16 @@ enum AvatarSnapshotRenderer {
         case unreadableTexture
     }
 
-    /// Uma imagem por foto, dividindo a largura do quadro entre elas (frente e costas lado a lado).
+    /// Uma imagem por foto, todas do tamanho de uma célula do quadro (`ExportLayout`).
     static func render(
         _ shots: [ExportShot],
         of root: Entity,
-        canvasWidth: Int,
-        canvasHeight: Int
+        cellWidth width: Int,
+        cellHeight height: Int
     ) async throws -> [CGImage] {
         guard let device = MTLCreateSystemDefaultDevice() else { throw SnapshotError.metalUnavailable }
         guard !shots.isEmpty else { return [] }
-        let width = canvasWidth / shots.count
-        let aspect = Float(width) / Float(canvasHeight)
+        let aspect = Float(width) / Float(height)
 
         let renderer = try RealityRenderer()
         let scene = root.clone(recursive: true)
@@ -38,9 +37,12 @@ enum AvatarSnapshotRenderer {
         renderer.activeCamera = camera
         renderer.cameraSettings.colorBackground = .color(CGColor(gray: 0, alpha: 0))
         renderer.lighting.resource = try? await ambientLight()
+        let body = AvatarSceneController.firstModelEntity(in: turntable)
+        let originalMaterials = body?.components[ModelComponent.self]?.materials ?? []
 
         var images: [CGImage] = []
         for shot in shots {
+            if let body { tint(body, with: shot.skinTone, original: originalMaterials) }
             let yaw = shot.orbit.yaw
             let rotation = simd_quatf(angle: -yaw, axis: [0, 1, 0])
             turntable.orientation = rotation
@@ -55,9 +57,21 @@ enum AvatarSnapshotRenderer {
                 orbit.distance = ExportFraming.distance(toFitWidth: width, height: height, aspect: aspect)
             }
             camera.look(at: orbit.target, from: orbit.position, relativeTo: scene)
-            images.append(try await render(renderer, width: width, height: canvasHeight, on: device))
+            images.append(try await render(renderer, width: width, height: height, on: device))
         }
         return images
+    }
+
+    /// Troca só a cor do material, mantendo a textura com as tatuagens: a tinta escurece junto
+    /// com a pele, como no editor. Sem tom, volta ao material do avatar.
+    private static func tint(_ body: Entity, with tone: SkinTone?, original: [any Material]) {
+        guard var model = body.components[ModelComponent.self] else { return }
+        model.materials = original.map { material in
+            guard let tone, var physical = material as? PhysicallyBasedMaterial else { return material }
+            physical.baseColor.tint = tone.color
+            return physical
+        }
+        body.components.set(model)
     }
 
     /// Sem luz de ambiente o que fica na sombra das luzes direcionais sai preto. O editor ganha uma

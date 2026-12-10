@@ -28,7 +28,7 @@ final class ExportViewModel {
         self.planName = planName
         self.handle = handle
         if let tattooID {
-            angles = [.tattoo(tattooID)] + ExportAngle.fixed
+            angles = [.tattoo(tattooID), .skinTones(tattooID)] + ExportAngle.fixed
             angle = .tattoo(tattooID)
         } else {
             angles = ExportAngle.fixed
@@ -58,6 +58,12 @@ final class ExportViewModel {
 
     var watermark: String? {
         normalizedHandle.isEmpty ? nil : "@\(normalizedHandle)"
+    }
+
+    /// Rótulo de cada foto, na ordem em que saem. Só a grade de tons tem.
+    var labels: [String] {
+        guard case .skinTones = angle else { return [] }
+        return SkinTone.allCases.map { "Tipo \($0.romanNumeral)" }
     }
 
     var fileName: String {
