@@ -94,6 +94,8 @@ struct EditorView: View {
                     TattooEditingPanel(
                         isExisting: $viewModel.isSelectedTattooExisting,
                         opacity: $viewModel.tattooOpacity,
+                        size: viewModel.selectedTattooSize,
+                        onSetWidth: viewModel.setSelectedTattooWidth,
                         onOpacityEditingChanged: viewModel.opacityEditingChanged,
                         onRemove: viewModel.removeSelectedTattoo,
                         onDone: viewModel.endEditing

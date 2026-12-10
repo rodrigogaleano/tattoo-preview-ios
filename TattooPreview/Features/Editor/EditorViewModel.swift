@@ -83,6 +83,11 @@ final class EditorViewModel {
         set { updateSelected { $0.opacity = newValue.clamped(to: TattooPlacement.opacityRange) } }
     }
 
+    /// Largura × altura da selecionada em cm, no corpo com a altura escolhida.
+    var selectedTattooSize: SIMD2<Float>? {
+        selectedTattoo?.sizeInCentimeters(bodyScale: avatar.bodyScale)
+    }
+
     /// A selecionada, se não estiver travada.
     private var editableTattoo: Tattoo? {
         selectedTattoo.flatMap { $0.isExisting ? nil : $0 }
@@ -167,6 +172,13 @@ final class EditorViewModel {
             $0.width = (base.width * magnification).clamped(to: TattooPlacement.widthRange)
             $0.rotation = base.rotation - rotation
         }
+    }
+
+    /// Largura digitada; a altura segue a proporção da arte.
+    func setSelectedTattooWidth(centimeters: Float) {
+        guard centimeters > 0 else { return }
+        let width = centimeters / 100 / avatar.bodyScale
+        updateSelected { $0.width = width.clamped(to: TattooPlacement.widthRange) }
     }
 
     func endTransform() {

@@ -32,6 +32,12 @@ nonisolated struct Tattoo: Identifiable, Equatable {
         return [width, width * Float(artwork.image.height) / Float(artwork.image.width)]
     }
 
+    /// Largura × altura em cm num corpo `bodyScale` vezes o do modelo.
+    func sizeInCentimeters(bodyScale: Float) -> SIMD2<Float> {
+        let width = placement.width * bodyScale * 100
+        return [width, width * Float(artwork.image.height) / Float(artwork.image.width)]
+    }
+
     /// Se o ponto cai dentro do retângulo (girado) da arte. Usa o retângulo inteiro, não o traço,
     /// para que tocar numa área transparente da arte ainda a selecione.
     func contains(_ uv: SIMD2<Float>) -> Bool {

@@ -20,6 +20,14 @@ struct AvatarAssetTests {
         #expect(!weightNames.isEmpty)
     }
 
+    /// As medidas em cm dependem de `modelHeight` bater com o arquivo.
+    @Test func modelHeightMatchesAsset() async throws {
+        let avatar = try await Entity(named: "avatar", in: .main)
+        let height = avatar.visualBounds(relativeTo: nil).extents.y
+
+        #expect(abs(height - AvatarConfiguration.modelHeight) < 0.01)
+    }
+
     @Test func frontalRayHitsTorsoWithValidUV() async throws {
         let avatar = try await Entity(named: "avatar", in: .main)
         let body = try #require(AvatarSceneController.firstModelEntity(in: avatar))
