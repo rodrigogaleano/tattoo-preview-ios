@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Troca o plano mostrado no corpo e gerencia os planos. Plano novo ou duplicado já abre
-/// pedindo um nome, com o nome padrão preenchido. Compartilhar gera a imagem do corpo com o plano atual.
+/// pedindo um nome, com o nome padrão preenchido. Divulgar abre a exportação de imagem do plano atual.
 struct PlanMenu: View {
     let viewModel: EditorViewModel
     var onShare: () -> Void
@@ -26,7 +26,7 @@ struct PlanMenu: View {
                 startRenaming()
             }
             Button("Renomear", systemImage: "pencil", action: startRenaming)
-            Button("Compartilhar imagem", systemImage: "square.and.arrow.up", action: onShare)
+            Button("Divulgar imagem", systemImage: "square.and.arrow.up", action: onShare)
             Button("Apagar plano", systemImage: "trash", role: .destructive) {
                 isConfirmingRemoval = true
             }

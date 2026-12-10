@@ -8,15 +8,17 @@ nonisolated struct EditorState: Equatable, Codable {
     var currentPlanID: UUID?
     /// Artes da biblioteca, na ordem em que foram importadas.
     var library: [UUID] = []
+    /// @ do estúdio para a marca nas imagens exportadas, sem o "@". Vazio é sem marca.
+    var studioHandle = ""
 }
 
 extension EditorState {
     private enum CodingKeys: String, CodingKey {
-        case avatar, tattoos, plans, currentPlanID, library
+        case avatar, tattoos, plans, currentPlanID, library, studioHandle
     }
 
     /// Saves anteriores aos planos não têm `plans`: o editor cria o primeiro ao abrir.
-    /// Os anteriores à biblioteca não têm `library`: ela começa vazia.
+    /// Os anteriores à biblioteca não têm `library`: ela começa vazia. Sem `studioHandle`, sem marca.
     nonisolated init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         avatar = try container.decode(AvatarConfiguration.self, forKey: .avatar)
@@ -24,6 +26,7 @@ extension EditorState {
         plans = try container.decodeIfPresent([TattooPlan].self, forKey: .plans) ?? []
         currentPlanID = try container.decodeIfPresent(UUID.self, forKey: .currentPlanID)
         library = try container.decodeIfPresent([UUID].self, forKey: .library) ?? []
+        studioHandle = try container.decodeIfPresent(String.self, forKey: .studioHandle) ?? ""
     }
 }
 
